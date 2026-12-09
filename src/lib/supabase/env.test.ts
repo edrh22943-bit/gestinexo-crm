@@ -24,10 +24,26 @@ describe("supabase env accessors", () => {
     });
   });
 
+  it("trims whitespace and strips trailing slash from URL", () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "  https://example.supabase.co/  ";
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "  anon-key  ";
+
+    expect(getPublicSupabaseEnv()).toEqual({
+      url: "https://example.supabase.co",
+      anonKey: "anon-key",
+    });
+  });
+
   it("throws if public env is missing", () => {
     expect(() => getPublicSupabaseEnv()).toThrow(
       /NEXT_PUBLIC_SUPABASE_URL/,
     );
+  });
+
+  it("throws if URL is not a valid http(s) URL", () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "not-a-url";
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-key";
+    expect(() => getPublicSupabaseEnv()).toThrow(/Invalid Supabase URL/);
   });
 
   it("reads service role key only from server env", () => {

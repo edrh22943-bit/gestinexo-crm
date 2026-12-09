@@ -20,17 +20,34 @@ npm run lint
 
 ## Variables de entorno
 
-Copia `.env.example` → `.env.local` y completa valores de tu proyecto Supabase.
-Nunca expongas `SUPABASE_SERVICE_ROLE_KEY` al cliente.
+Copia `.env.example` → `.env.local` y completa valores de tu proyecto Supabase
+(Project Settings → API). Nunca expongas `SUPABASE_SERVICE_ROLE_KEY` al cliente.
 `SUPABASE_SERVICE_ROLE_KEY` es necesaria en el servidor para el bootstrap de
 organización/negocio al registrarse.
 
+| Variable | Dónde | Uso |
+|----------|-------|-----|
+| `NEXT_PUBLIC_SUPABASE_URL` | Project URL | Cliente Auth/DB |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | anon `public` | Cliente con RLS |
+| `SUPABASE_SERVICE_ROLE_KEY` | `service_role` (secret) | Solo server: bootstrap al registrarse |
+
+Tras editar `.env.local`, reinicia `npm run dev` (Next no recarga env al vuelo).
+
+### Si `/register` falla al conectar
+
+1. Confirma que existe `.env.local` (no solo `.env.example`) con las 3 variables.
+2. URL debe ser `https://<ref>.supabase.co` (sin barra final rara, sin comillas).
+3. Dashboard Supabase: proyecto **Active** (no paused).
+4. **Authentication → URL Configuration**: Site URL `http://localhost:3000`; Redirect URLs incluye `http://localhost:3000/**`.
+5. **Authentication → Providers → Email**: habilitado. Si "Confirm email" está ON, tras registrarte confirma el correo antes de `/login` (el formulario mostrará mensaje de éxito, no error de red).
+6. Migraciones aplicadas en ese proyecto (sin org/negocio el bootstrap falla con error de tabla/RLS, no con "fetch failed").
+7. Prueba en el navegador abrir `NEXT_PUBLIC_SUPABASE_URL` — debe responder, no DNS muerto.
+
+Un `fetch failed` crudo suele ser URL/red/proyecto pausado, no contraseña ni confirmación de email.
+
 ## Cómo probar (Fase 2 / 2.5 UI)
 
-1. Copia `.env.example` → `.env.local` y completa:
-   - `NEXT_PUBLIC_SUPABASE_URL`
-   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-   - `SUPABASE_SERVICE_ROLE_KEY` (solo servidor; bootstrap al registrarse)
+1. Copia `.env.example` → `.env.local` y completa las tres variables Supabase de la tabla.
 2. `npm install` y `npm run dev` → abre `http://localhost:3000` (redirige a `/login`).
 3. En `/register` crea cuenta (organización + negocio). Si Auth exige confirmar email, confírmalo y entra en `/login`.
 4. Revisa la UI Fase 2.5:

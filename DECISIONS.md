@@ -28,3 +28,4 @@ Este archivo sirve para que el Agente registre las decisiones importantes que to
 | 2026-12-09 | Tipografía Fraunces (marca) + Plus Jakarta Sans (UI) vía `next/font` | Inter/system; shadcn tipografía default | Cumple brief visual sin stacks genéricos; sin añadir dependencia shadcn |
 | 2026-12-09 | Tokens CSS `--gx-*` (teal profundo + arena cálida suave) | Purple-on-white; cream+terracotta; dark mode forzado | Identidad Gestinexo ya marcada en Fase 2; evita clichés AI |
 | 2026-12-09 | Alta de contactos en modal + buscador client-side en tabla | Formulario siempre visible; página `/contacts/new` | Menos clutter en la vista tabla; filtros locales sin cambiar queries RLS |
+| 2026-12-09 | Errores Auth/red mapeados a mensaje accionable (`toUserFacingAuthError`) | Mostrar `error.message` crudo (p.ej. `fetch failed`) | En registro local el fallo típico es URL/env/red; el mensaje debe indicar qué revisar en `.env.local` y dashboard |

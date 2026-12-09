@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { toUserFacingAuthError } from "@/lib/auth/errors";
 import { createClient } from "@/lib/supabase/server";
 import { bootstrapTenantForUser } from "@/lib/tenant/bootstrap";
 
@@ -21,10 +22,20 @@ export async function loginAction(
     return { error: "Email y contraseña son obligatorios" };
   }
 
-  const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) {
-    return { error: "Credenciales inválidas" };
+  try {
+    const supabase = await createClient();
+    const { error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+    if (error) {
+      if (/fetch failed|failed to fetch|enotfound|econnrefused/i.test(error.message)) {
+        return { error: toUserFacingAuthError(error) };
+      }
+      return { error: "Credenciales inválidas" };
+    }
+  } catch (e) {
+    return { error: toUserFacingAuthError(e) };
   }
 
   redirect(next.startsWith("/") ? next : "/dashboard");
@@ -47,46 +58,49 @@ export async function registerAction(
     return { error: "La contraseña debe tener al menos 8 caracteres" };
   }
 
-  const supabase = await createClient();
-  const { data, error } = await supabase.auth.signUp({
-    email,
-    password,
-    options: {
-      data: { full_name: fullName },
-    },
-  });
-
-  if (error) {
-    return { error: error.message };
-  }
-
-  const authUserId = data.user?.id;
-  if (!authUserId) {
-    return {
-      error: "No se pudo crear el usuario. Revisa la configuración de Auth.",
-    };
-  }
-
   try {
-    // Service-role bootstrap works even when email confirmation delays the session.
-    await bootstrapTenantForUser({
-      authUserId,
+    const supabase = await createClient();
+    const { data, error } = await supabase.auth.signUp({
       email,
-      fullName,
-      organizationName,
-      businessName,
+      password,
+      options: {
+        data: { full_name: fullName },
+      },
     });
-  } catch (e) {
-    const message =
-      e instanceof Error ? e.message : "Error al crear organización/negocio";
-    return { error: message };
-  }
 
-  if (!data.session) {
-    return {
-      success:
-        "Cuenta creada. Confirma tu email y luego inicia sesión para entrar al CRM.",
-    };
+    if (error) {
+      return { error: toUserFacingAuthError(error) };
+    }
+
+    const authUserId = data.user?.id;
+    if (!authUserId) {
+      return {
+        error:
+          "No se pudo crear el usuario. Revisa Auth en el dashboard de Supabase (email confirm / URL site).",
+      };
+    }
+
+    try {
+      // Service-role bootstrap works even when email confirmation delays the session.
+      await bootstrapTenantForUser({
+        authUserId,
+        email,
+        fullName,
+        organizationName,
+        businessName,
+      });
+    } catch (e) {
+      return { error: toUserFacingAuthError(e) };
+    }
+
+    if (!data.session) {
+      return {
+        success:
+          "Cuenta creada. Confirma tu email y luego inicia sesión para entrar al CRM.",
+      };
+    }
+  } catch (e) {
+    return { error: toUserFacingAuthError(e) };
   }
 
   redirect("/dashboard");
