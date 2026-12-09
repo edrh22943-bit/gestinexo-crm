@@ -1,36 +1,55 @@
 import { describe, expect, it } from "vitest";
-import { toUserFacingAuthError } from "./errors";
+import { formatRegisterError, toUserFacingAuthError } from "./errors";
 
-describe("toUserFacingAuthError", () => {
-  it("maps undici fetch failed to actionable Spanish", () => {
+describe("toUserFacingAuthError / formatRegisterError", () => {
+  it("maps undici fetch failed on Auth to actionable Spanish", () => {
     const msg = toUserFacingAuthError(new Error("fetch failed"));
-    expect(msg).toMatch(/No se pudo conectar con Supabase/);
+    expect(msg).toMatch(/^Auth:/);
     expect(msg).toMatch(/NEXT_PUBLIC_SUPABASE_URL/);
     expect(msg).not.toBe("fetch failed");
   });
 
-  it("maps Failed to fetch / ENOTFOUND", () => {
-    expect(toUserFacingAuthError("Failed to fetch")).toMatch(/conectar/);
-    expect(toUserFacingAuthError(new Error("getaddrinfo ENOTFOUND xyz"))).toMatch(
-      /conectar/,
-    );
+  it("maps bootstrap network errors differently from Auth", () => {
+    const msg = formatRegisterError("bootstrap", new Error("fetch failed"));
+    expect(msg).toMatch(/^Bootstrap:/);
+    expect(msg).toMatch(/SERVICE_ROLE|bootstrap_new_tenant/i);
   });
 
   it("maps missing env with variable name", () => {
-    const msg = toUserFacingAuthError(
+    const msg = formatRegisterError(
+      "bootstrap",
       new Error("Missing required environment variable: SUPABASE_SERVICE_ROLE_KEY"),
     );
     expect(msg).toMatch(/SUPABASE_SERVICE_ROLE_KEY/);
     expect(msg).toMatch(/\.env\.local/);
   });
 
-  it("maps invalid API key", () => {
-    expect(toUserFacingAuthError("Invalid API key")).toMatch(/clave de Supabase/);
+  it("maps missing RPC / schema cache to migration hint", () => {
+    const msg = formatRegisterError(
+      "bootstrap",
+      new Error("Could not find the function public.bootstrap_new_tenant"),
+    );
+    expect(msg).toMatch(/20261209070000_bootstrap_new_tenant/);
   });
 
-  it("passes through short Auth API messages", () => {
-    expect(toUserFacingAuthError("User already registered")).toBe(
-      "User already registered",
+  it("maps RLS / forbidden role", () => {
+    expect(
+      formatRegisterError(
+        "bootstrap",
+        new Error("new row violates row-level security policy"),
+      ),
+    ).toMatch(/RLS|permisos/);
+  });
+
+  it("maps already registered", () => {
+    expect(
+      formatRegisterError("auth", "User already registered"),
+    ).toMatch(/ya está registrado/);
+  });
+
+  it("prefixes short Auth API messages", () => {
+    expect(formatRegisterError("auth", "Something odd")).toBe(
+      "Auth: Something odd",
     );
   });
 });

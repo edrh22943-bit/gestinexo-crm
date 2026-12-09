@@ -40,10 +40,14 @@ Tras editar `.env.local`, reinicia `npm run dev` (Next no recarga env al vuelo).
 3. Dashboard Supabase: proyecto **Active** (no paused).
 4. **Authentication → URL Configuration**: Site URL `http://localhost:3000`; Redirect URLs incluye `http://localhost:3000/**`.
 5. **Authentication → Providers → Email**: habilitado. Si "Confirm email" está ON, tras registrarte confirma el correo antes de `/login` (el formulario mostrará mensaje de éxito, no error de red).
-6. Migraciones aplicadas en ese proyecto (sin org/negocio el bootstrap falla con error de tabla/RLS, no con "fetch failed").
+6. Migraciones aplicadas en ese proyecto:
+   - `20261117050000_phase1_core_schema.sql` (tablas + RLS)
+   - `20261209070000_bootstrap_new_tenant.sql` (**RPC** de alta org/negocio; sin ella el bootstrap falla aunque Auth cree el usuario)
 7. Prueba en el navegador abrir `NEXT_PUBLIC_SUPABASE_URL` — debe responder, no DNS muerto.
 
-Un `fetch failed` crudo suele ser URL/red/proyecto pausado, no contraseña ni confirmación de email.
+Si Auth muestra usuarios nuevos pero el formulario falla: es **Bootstrap**, no Auth. Aplica la RPC, verifica `SUPABASE_SERVICE_ROLE_KEY` (solo servidor) y no reintentes el mismo email en bucle.
+
+`emailRedirectTo` apunta a `/login` cuando hay `Host`; **no** desactivamos la confirmación de email desde el código (eso es Authentication → Providers en el dashboard).
 
 ## Cómo probar (Fase 2 / 2.5 UI)
 
@@ -61,6 +65,13 @@ Un `fetch failed` crudo suele ser URL/red/proyecto pausado, no contraseña ni co
 ## Migraciones
 
 SQL en `supabase/migrations/`. **No aplicar a producción sin autorización explícita** (ver `.cursor/rules`).
+
+Orden local / remoto (SQL Editor o CLI; el agente no aplica remoto sin OK de Dante):
+
+1. `20261117050000_phase1_core_schema.sql`
+2. `20261209070000_bootstrap_new_tenant.sql`
+
+Tras aplicar (2), en SQL Editor: `select proname from pg_proc where proname = 'bootstrap_new_tenant';` debe devolver una fila.
 
 ## Estructura
 

@@ -1,7 +1,9 @@
 /**
- * Maps raw Auth / network / env errors to actionable Spanish copy for the UI.
+ * Maps raw Auth / network / env / bootstrap errors to actionable Spanish copy.
  * Keeps technical noise (e.g. undici "fetch failed") out of the form alert.
  */
+
+export type RegisterErrorPhase = "auth" | "bootstrap" | "env";
 
 const NETWORK_RE =
   /fetch failed|failed to fetch|networkerror|econnrefused|enotfound|getaddrinfo|etimedout|certificate|ssl|undici/i;
@@ -10,40 +12,77 @@ const MISSING_ENV_RE = /missing required environment variable:\s*([A-Z0-9_]+)/i;
 
 const INVALID_URL_RE = /invalid supabase url|invalid url/i;
 
+const RLS_RE =
+  /row-level security|rls|violates row-level security|permission denied|forbidden for role/i;
+
+const MISSING_RPC_RE =
+  /bootstrap_new_tenant|could not find the function|schema cache|PGRST202/i;
+
+function rawMessage(error: unknown): string {
+  if (typeof error === "string") return error;
+  if (error instanceof Error) return error.message;
+  if (
+    error &&
+    typeof error === "object" &&
+    "message" in error &&
+    typeof (error as { message: unknown }).message === "string"
+  ) {
+    return (error as { message: string }).message;
+  }
+  return "Error desconocido";
+}
+
 export function toUserFacingAuthError(error: unknown): string {
-  const raw =
-    typeof error === "string"
-      ? error
-      : error instanceof Error
-        ? error.message
-        : error &&
-            typeof error === "object" &&
-            "message" in error &&
-            typeof (error as { message: unknown }).message === "string"
-          ? (error as { message: string }).message
-          : "Error desconocido";
+  return formatRegisterError("auth", error);
+}
+
+export function formatRegisterError(
+  phase: RegisterErrorPhase,
+  error: unknown,
+): string {
+  const raw = rawMessage(error);
+  const prefix =
+    phase === "bootstrap"
+      ? "Bootstrap"
+      : phase === "env"
+        ? "Configuración"
+        : "Auth";
 
   const missing = raw.match(MISSING_ENV_RE);
   if (missing?.[1]) {
-    return `Falta la variable de entorno ${missing[1]}. Cópiala en .env.local desde .env.example y reinicia npm run dev.`;
+    return `${prefix}: falta la variable ${missing[1]} en .env.local. Cópiala desde .env.example (service role solo en servidor) y reinicia npm run dev.`;
   }
 
   if (NETWORK_RE.test(raw) || INVALID_URL_RE.test(raw)) {
-    return "No se pudo conectar con Supabase. Revisa NEXT_PUBLIC_SUPABASE_URL y NEXT_PUBLIC_SUPABASE_ANON_KEY en .env.local (sin espacios ni comillas), reinicia npm run dev y confirma en el dashboard que el proyecto esté Active.";
+    if (phase === "bootstrap") {
+      return "Bootstrap: no se pudo llamar a la API REST/RPC de Supabase (mismo host que Auth). Revisa SUPABASE_SERVICE_ROLE_KEY, reinicia npm run dev y confirma que la migración bootstrap_new_tenant esté aplicada.";
+    }
+    return "Auth: no se pudo conectar con Supabase. Revisa NEXT_PUBLIC_SUPABASE_URL y NEXT_PUBLIC_SUPABASE_ANON_KEY en .env.local, reinicia npm run dev y confirma que el proyecto esté Active.";
   }
 
-  if (/invalid api key|invalid jwt|jwt/i.test(raw)) {
-    return "La clave de Supabase no es válida. Copia de nuevo la anon key (y service role en el servidor) desde Project Settings → API.";
+  if (/invalid api key|invalid jwt/i.test(raw)) {
+    return `${prefix}: clave de Supabase inválida. En Project Settings → API vuelve a copiar anon (pública) y service_role (solo servidor).`;
   }
 
-  if (/email.*confirm|confirm.*email|signup requires a valid password/i.test(raw)) {
-    return raw;
+  if (MISSING_RPC_RE.test(raw) && phase === "bootstrap") {
+    return "Bootstrap: falta la función SQL bootstrap_new_tenant. Aplica la migración supabase/migrations/20261209070000_bootstrap_new_tenant.sql en tu proyecto (Dante debe autorizar el apply remoto).";
   }
 
-  // Prefer short, already-Spanish or Auth API messages; otherwise keep raw if useful.
+  if (RLS_RE.test(raw)) {
+    return `${prefix}: bloqueado por permisos/RLS. El alta inicial debe usar service role (server-only) o la RPC bootstrap_new_tenant; no desactives RLS.`;
+  }
+
+  if (/user already registered|already been registered/i.test(raw)) {
+    return "Auth: ese email ya está registrado. Si el alta quedó a medias, inicia sesión tras confirmar el email, o usa otro email. El bootstrap es idempotente si la membresía ya existe.";
+  }
+
+  if (/email not confirmed|email_not_confirmed/i.test(raw)) {
+    return "Auth: confirma tu email antes de entrar. Revisa la bandeja (y spam) o el proveedor Email en Authentication → Providers.";
+  }
+
   if (raw.trim().length > 0 && raw.trim().length < 280) {
-    return raw;
+    return `${prefix}: ${raw}`;
   }
 
-  return "No se pudo completar el registro. Revisa la configuración de Supabase e inténtalo de nuevo.";
+  return `${prefix}: no se pudo completar la operación. Revisa Auth, service role y que las migraciones estén aplicadas.`;
 }

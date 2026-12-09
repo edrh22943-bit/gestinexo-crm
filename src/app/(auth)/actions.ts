@@ -1,7 +1,8 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { toUserFacingAuthError } from "@/lib/auth/errors";
+import { formatRegisterError, toUserFacingAuthError } from "@/lib/auth/errors";
 import { createClient } from "@/lib/supabase/server";
 import { bootstrapTenantForUser } from "@/lib/tenant/bootstrap";
 
@@ -9,6 +10,14 @@ export type AuthActionState = {
   error?: string;
   success?: string;
 };
+
+async function requestOrigin(): Promise<string | undefined> {
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host");
+  if (!host) return undefined;
+  const proto = h.get("x-forwarded-proto") ?? "http";
+  return `${proto}://${host}`;
+}
 
 export async function loginAction(
   _prev: AuthActionState,
@@ -29,8 +38,12 @@ export async function loginAction(
       password,
     });
     if (error) {
-      if (/fetch failed|failed to fetch|enotfound|econnrefused/i.test(error.message)) {
-        return { error: toUserFacingAuthError(error) };
+      if (
+        /fetch failed|failed to fetch|enotfound|econnrefused|email not confirmed/i.test(
+          error.message,
+        )
+      ) {
+        return { error: formatRegisterError("auth", error) };
       }
       return { error: "Credenciales inválidas" };
     }
@@ -58,49 +71,58 @@ export async function registerAction(
     return { error: "La contraseña debe tener al menos 8 caracteres" };
   }
 
+  let authUserId: string | undefined;
+  let hasSession = false;
+
   try {
+    const origin = await requestOrigin();
     const supabase = await createClient();
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
         data: { full_name: fullName },
+        // Does not disable email confirm; only sets where the confirm link returns.
+        ...(origin ? { emailRedirectTo: `${origin}/login` } : {}),
       },
     });
 
     if (error) {
-      return { error: toUserFacingAuthError(error) };
+      return { error: formatRegisterError("auth", error) };
     }
 
-    const authUserId = data.user?.id;
+    authUserId = data.user?.id;
+    hasSession = Boolean(data.session);
     if (!authUserId) {
       return {
         error:
-          "No se pudo crear el usuario. Revisa Auth en el dashboard de Supabase (email confirm / URL site).",
-      };
-    }
-
-    try {
-      // Service-role bootstrap works even when email confirmation delays the session.
-      await bootstrapTenantForUser({
-        authUserId,
-        email,
-        fullName,
-        organizationName,
-        businessName,
-      });
-    } catch (e) {
-      return { error: toUserFacingAuthError(e) };
-    }
-
-    if (!data.session) {
-      return {
-        success:
-          "Cuenta creada. Confirma tu email y luego inicia sesión para entrar al CRM.",
+          "Auth: no se pudo crear el usuario. Revisa Authentication → Providers (Email) y URL Configuration en el dashboard.",
       };
     }
   } catch (e) {
-    return { error: toUserFacingAuthError(e) };
+    return { error: formatRegisterError("auth", e) };
+  }
+
+  try {
+    // Service-role RPC works even when email confirmation delays the session.
+    await bootstrapTenantForUser({
+      authUserId,
+      email,
+      fullName,
+      organizationName,
+      businessName,
+    });
+  } catch (e) {
+    return {
+      error: `${formatRegisterError("bootstrap", e)} Auth ya creó el usuario; no reintentes el mismo email en bucle. Aplica la migración bootstrap_new_tenant si falta, verifica SUPABASE_SERVICE_ROLE_KEY y vuelve a intentar el bootstrap (o usa otro email).`,
+    };
+  }
+
+  if (!hasSession) {
+    return {
+      success:
+        "Cuenta y negocio creados. Confirma tu email (si Auth lo exige) y luego inicia sesión. No desactivamos la confirmación desde el código.",
+    };
   }
 
   redirect("/dashboard");

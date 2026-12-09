@@ -174,6 +174,23 @@ export type Database = {
         Args: { p_organization_id: string };
         Returns: boolean;
       };
+      bootstrap_new_tenant: {
+        Args: {
+          p_auth_user_id: string;
+          p_email: string;
+          p_full_name: string;
+          p_organization_name: string;
+          p_business_name: string;
+        };
+        Returns: {
+          organization_id: string;
+          business_id: string;
+          membership_id: string;
+          pipeline_id: string;
+          default_stage_id: string;
+          idempotent: boolean;
+        };
+      };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
