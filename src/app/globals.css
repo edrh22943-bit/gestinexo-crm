@@ -1,8 +1,33 @@
 @import "tailwindcss";
 
 :root {
-  --gestinexo-ink: #0f766e;
-  --gestinexo-surface: #f8fafc;
+  --gx-ink: #0b2e33;
+  --gx-brand: #0f766e;
+  --gx-brand-deep: #0a5c56;
+  --gx-brand-soft: #d8f0ec;
+  --gx-surface: #f3f7f6;
+  --gx-panel: #ffffff;
+  --gx-line: #d5e2df;
+  --gx-muted: #5b6f73;
+  --gx-accent: #c9782b;
+  --gx-danger: #b42318;
+  --gx-font-display: "Fraunces", "Georgia", serif;
+  --gx-font-body: "Plus Jakarta Sans", "Segoe UI", sans-serif;
+}
+
+@theme inline {
+  --font-display: var(--gx-font-display);
+  --font-sans: var(--gx-font-body);
+  --color-gx-ink: var(--gx-ink);
+  --color-gx-brand: var(--gx-brand);
+  --color-gx-brand-deep: var(--gx-brand-deep);
+  --color-gx-brand-soft: var(--gx-brand-soft);
+  --color-gx-surface: var(--gx-surface);
+  --color-gx-panel: var(--gx-panel);
+  --color-gx-line: var(--gx-line);
+  --color-gx-muted: var(--gx-muted);
+  --color-gx-accent: var(--gx-accent);
+  --color-gx-danger: var(--gx-danger);
 }
 
 html {
@@ -12,12 +37,102 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
-  background: var(--gestinexo-surface);
-  color: #0f172a;
-  font-family:
-    "Segoe UI",
-    "Helvetica Neue",
-    Helvetica,
-    Arial,
-    sans-serif;
+  background: var(--gx-surface);
+  color: var(--gx-ink);
+  font-family: var(--gx-font-body);
+}
+
+.font-display {
+  font-family: var(--gx-font-display);
+}
+
+.gx-auth-mesh {
+  background-color: #e8f2f0;
+  background-image:
+    radial-gradient(ellipse 80% 60% at 10% 20%, rgba(15, 118, 110, 0.22), transparent 55%),
+    radial-gradient(ellipse 70% 50% at 90% 10%, rgba(201, 120, 43, 0.14), transparent 50%),
+    radial-gradient(ellipse 60% 40% at 70% 90%, rgba(11, 46, 51, 0.08), transparent 45%),
+    linear-gradient(160deg, #f7fbfa 0%, #e6efed 100%);
+}
+
+.gx-panel {
+  background: var(--gx-panel);
+  border: 1px solid var(--gx-line);
+  border-radius: 1rem;
+}
+
+.gx-input {
+  width: 100%;
+  border-radius: 0.625rem;
+  border: 1px solid var(--gx-line);
+  background: #fff;
+  padding: 0.625rem 0.875rem;
+  color: var(--gx-ink);
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.gx-input:focus {
+  border-color: var(--gx-brand);
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.18);
+}
+
+.gx-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 0.625rem;
+  background: var(--gx-brand);
+  padding: 0.65rem 1.1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #fff;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.gx-btn-primary:hover:not(:disabled) {
+  background: var(--gx-brand-deep);
+}
+
+.gx-btn-primary:disabled {
+  opacity: 0.6;
+}
+
+.gx-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 0.625rem;
+  border: 1px solid var(--gx-line);
+  background: #fff;
+  padding: 0.55rem 0.95rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--gx-ink);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.gx-btn-secondary:hover:not(:disabled) {
+  background: var(--gx-brand-soft);
+  border-color: #b7d4cf;
+}
+
+.gx-btn-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.625rem;
+  border: 1px solid #f0c9c5;
+  background: #fff;
+  padding: 0.4rem 0.7rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--gx-danger);
+  transition: background 0.15s ease;
+}
+
+.gx-btn-danger:hover:not(:disabled) {
+  background: #fef3f2;
 }

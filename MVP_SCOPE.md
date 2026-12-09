@@ -10,6 +10,7 @@
 - [ ] Integración básica con WhatsApp: recibir webhook, enviar mensaje de texto.
 - [ ] Registro básico de mensajes enviados/recibidos (para el módulo de costos).
 - [x] Dashboard simple: conteo de contactos y oportunidades. (Fase 2)
+- [x] Diseño visual UI: sidebar, auth moderna, tabla contactos con buscador/modal, métricas. (Fase 2.5)
 
 ## Lo que NO está incluido (no construir todavía)
 - ❌ Inteligencia Artificial (asistente, clasificación, resúmenes).

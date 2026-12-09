@@ -29,9 +29,14 @@ export default async function DashboardPage() {
   return (
     <div className="flex flex-col gap-8">
       <div>
-        <h1 className="text-2xl font-semibold text-slate-900">Dashboard</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Resumen de {membership.businessName ?? "tu negocio"}
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gx-brand">
+          Resumen
+        </p>
+        <h1 className="mt-1 font-display text-3xl font-semibold tracking-tight text-gx-ink">
+          Dashboard
+        </h1>
+        <p className="mt-2 text-sm text-gx-muted">
+          {membership.businessName ?? "Tu negocio"}
           {membership.organizationName
             ? ` · ${membership.organizationName}`
             : ""}
@@ -41,17 +46,39 @@ export default async function DashboardPage() {
       <div className="grid gap-4 sm:grid-cols-2">
         <Link
           href="/contacts"
-          className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm transition hover:border-teal-300"
+          className="gx-panel group relative overflow-hidden p-6 transition hover:border-gx-brand"
         >
-          <p className="text-sm font-medium text-slate-500">Contactos</p>
-          <p className="mt-2 text-3xl font-bold text-teal-900">{contactCount}</p>
+          <div
+            className="pointer-events-none absolute -right-6 -top-8 h-28 w-28 rounded-full bg-gx-brand-soft transition group-hover:scale-110"
+            aria-hidden
+          />
+          <p className="relative text-sm font-medium text-gx-muted">
+            Total Contactos
+          </p>
+          <p className="relative mt-3 font-display text-4xl font-semibold text-gx-ink">
+            {contactCount}
+          </p>
+          <p className="relative mt-3 text-sm font-medium text-gx-brand-deep">
+            Ver contactos →
+          </p>
         </Link>
         <Link
           href="/leads"
-          className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm transition hover:border-teal-300"
+          className="gx-panel group relative overflow-hidden p-6 transition hover:border-gx-brand"
         >
-          <p className="text-sm font-medium text-slate-500">Oportunidades</p>
-          <p className="mt-2 text-3xl font-bold text-teal-900">{leadCount}</p>
+          <div
+            className="pointer-events-none absolute -right-6 -top-8 h-28 w-28 rounded-full bg-[#f6e7d4] transition group-hover:scale-110"
+            aria-hidden
+          />
+          <p className="relative text-sm font-medium text-gx-muted">
+            Total Oportunidades
+          </p>
+          <p className="relative mt-3 font-display text-4xl font-semibold text-gx-ink">
+            {leadCount}
+          </p>
+          <p className="relative mt-3 text-sm font-medium text-gx-brand-deep">
+            Ver oportunidades →
+          </p>
         </Link>
       </div>
     </div>

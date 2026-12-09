@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect, useRef } from "react";
 import {
   createContactAction,
   type ContactActionState,
@@ -8,60 +8,68 @@ import {
 
 const initial: ContactActionState = {};
 
-export function ContactCreateForm() {
+export function ContactCreateForm({
+  onSuccess,
+  embedded = false,
+}: {
+  onSuccess?: () => void;
+  embedded?: boolean;
+}) {
   const [state, formAction, pending] = useActionState(
     createContactAction,
     initial,
   );
+  const notified = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (state.success && state.success !== notified.current) {
+      notified.current = state.success;
+      onSuccess?.();
+    }
+  }, [state.success, onSuccess]);
 
   return (
     <form
       action={formAction}
-      className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2"
+      className={
+        embedded
+          ? "grid gap-3 sm:grid-cols-2"
+          : "gx-panel grid gap-3 p-4 shadow-sm sm:grid-cols-2"
+      }
     >
-      <h2 className="sm:col-span-2 text-sm font-semibold text-slate-800">
-        Nuevo contacto
-      </h2>
-      <label className="flex flex-col gap-1 text-sm">
-        <span className="font-medium text-slate-700">Nombre</span>
-        <input
-          name="name"
-          required
-          className="rounded-md border border-slate-300 px-3 py-2 outline-none ring-teal-600 focus:ring-2"
-        />
+      {!embedded ? (
+        <h2 className="sm:col-span-2 text-sm font-semibold text-gx-ink">
+          Nuevo contacto
+        </h2>
+      ) : null}
+      <label className="flex flex-col gap-1.5 text-sm">
+        <span className="font-medium text-gx-ink">Nombre</span>
+        <input name="name" required className="gx-input" />
       </label>
-      <label className="flex flex-col gap-1 text-sm">
-        <span className="font-medium text-slate-700">Teléfono (E.164)</span>
+      <label className="flex flex-col gap-1.5 text-sm">
+        <span className="font-medium text-gx-ink">Teléfono (E.164)</span>
         <input
           name="phoneE164"
           placeholder="+51987654321"
-          className="rounded-md border border-slate-300 px-3 py-2 outline-none ring-teal-600 focus:ring-2"
+          className="gx-input"
         />
       </label>
-      <label className="flex flex-col gap-1 text-sm sm:col-span-2">
-        <span className="font-medium text-slate-700">Email</span>
-        <input
-          name="email"
-          type="email"
-          className="rounded-md border border-slate-300 px-3 py-2 outline-none ring-teal-600 focus:ring-2"
-        />
+      <label className="flex flex-col gap-1.5 text-sm sm:col-span-2">
+        <span className="font-medium text-gx-ink">Email</span>
+        <input name="email" type="email" className="gx-input" />
       </label>
       {state.error ? (
-        <p className="sm:col-span-2 text-sm text-red-700" role="alert">
+        <p className="sm:col-span-2 text-sm text-gx-danger" role="alert">
           {state.error}
         </p>
       ) : null}
       {state.success ? (
-        <p className="sm:col-span-2 text-sm text-teal-800" role="status">
+        <p className="sm:col-span-2 text-sm text-gx-brand-deep" role="status">
           {state.success}
         </p>
       ) : null}
       <div className="sm:col-span-2">
-        <button
-          type="submit"
-          disabled={pending}
-          className="rounded-md bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
-        >
+        <button type="submit" disabled={pending} className="gx-btn-primary">
           {pending ? "Guardando…" : "Crear contacto"}
         </button>
       </div>
