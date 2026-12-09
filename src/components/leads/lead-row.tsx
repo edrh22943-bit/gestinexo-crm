@@ -31,30 +31,27 @@ export function LeadRow({
 
   if (!editing) {
     return (
-      <tr className="border-t border-slate-100">
-        <td className="px-3 py-3 text-sm font-medium text-slate-900">
+      <tr className="border-t border-gx-line/80">
+        <td className="px-4 py-3 text-sm font-medium text-gx-ink">
           {lead.title}
         </td>
-        <td className="px-3 py-3 text-sm text-slate-600">{contactName}</td>
-        <td className="px-3 py-3 text-sm text-slate-600">{stageName}</td>
-        <td className="px-3 py-3 text-sm text-slate-600">
+        <td className="px-4 py-3 text-sm text-gx-muted">{contactName}</td>
+        <td className="px-4 py-3 text-sm text-gx-muted">{stageName}</td>
+        <td className="px-4 py-3 text-sm text-gx-muted">
           {lead.amount != null ? lead.amount.toLocaleString("es-PE") : "—"}
         </td>
-        <td className="px-3 py-3 text-right">
+        <td className="px-4 py-3 text-right">
           <div className="flex justify-end gap-2">
             <button
               type="button"
               onClick={() => setEditing(true)}
-              className="rounded-md border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50"
+              className="gx-btn-secondary px-2.5 py-1 text-xs"
             >
               Editar
             </button>
             <form action={deleteLeadAction}>
               <input type="hidden" name="id" value={lead.id} />
-              <button
-                type="submit"
-                className="rounded-md border border-red-200 px-2 py-1 text-xs text-red-700 hover:bg-red-50"
-              >
+              <button type="submit" className="gx-btn-danger">
                 Eliminar
               </button>
             </form>
@@ -65,8 +62,8 @@ export function LeadRow({
   }
 
   return (
-    <tr className="border-t border-slate-100 bg-teal-50/40">
-      <td colSpan={5} className="px-3 py-3">
+    <tr className="border-t border-gx-line bg-gx-brand-soft/40">
+      <td colSpan={5} className="px-4 py-3">
         <form action={formAction} className="grid gap-2 sm:grid-cols-5">
           <input type="hidden" name="id" value={lead.id} />
           <input type="hidden" name="pipelineId" value={pipelineId} />
@@ -74,13 +71,13 @@ export function LeadRow({
             name="title"
             defaultValue={lead.title}
             required
-            className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+            className="gx-input py-1.5 text-sm"
           />
           <select
             name="contactId"
             defaultValue={lead.contact_id}
             required
-            className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+            className="gx-input py-1.5 text-sm"
           >
             {contacts.map((c) => (
               <option key={c.id} value={c.id}>
@@ -92,7 +89,7 @@ export function LeadRow({
             name="stageId"
             defaultValue={lead.stage_id}
             required
-            className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+            className="gx-input py-1.5 text-sm"
           >
             {stages.map((s) => (
               <option key={s.id} value={s.id}>
@@ -106,29 +103,31 @@ export function LeadRow({
             min="0"
             step="0.01"
             defaultValue={lead.amount ?? ""}
-            className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+            className="gx-input py-1.5 text-sm"
           />
           <div className="flex gap-2">
             <button
               type="submit"
               disabled={pending}
-              className="rounded-md bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
+              className="gx-btn-primary px-3 py-1.5 text-xs"
             >
               {pending ? "…" : "Guardar"}
             </button>
             <button
               type="button"
               onClick={() => setEditing(false)}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-xs"
+              className="gx-btn-secondary px-3 py-1.5 text-xs"
             >
               Cancelar
             </button>
           </div>
           {state.error ? (
-            <p className="sm:col-span-5 text-sm text-red-700">{state.error}</p>
+            <p className="sm:col-span-5 text-sm text-gx-danger">{state.error}</p>
           ) : null}
           {state.success ? (
-            <p className="sm:col-span-5 text-sm text-teal-800">{state.success}</p>
+            <p className="sm:col-span-5 text-sm text-gx-brand-deep">
+              {state.success}
+            </p>
           ) : null}
         </form>
       </td>

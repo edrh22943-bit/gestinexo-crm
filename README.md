@@ -25,13 +25,21 @@ Nunca expongas `SUPABASE_SERVICE_ROLE_KEY` al cliente.
 `SUPABASE_SERVICE_ROLE_KEY` es necesaria en el servidor para el bootstrap de
 organización/negocio al registrarse.
 
-## Cómo probar (Fase 2)
+## Cómo probar (Fase 2 / 2.5 UI)
 
-1. Configura `.env.local` con URL, anon key y service role.
-2. `npm run dev` → abre `/register`.
-3. Crea cuenta (organización + negocio). Si Auth exige confirmar email, confírmalo y entra en `/login`.
-4. En `/dashboard` verás conteos; en `/contacts` y `/leads` el CRUD.
+1. Copia `.env.example` → `.env.local` y completa:
+   - `NEXT_PUBLIC_SUPABASE_URL`
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - `SUPABASE_SERVICE_ROLE_KEY` (solo servidor; bootstrap al registrarse)
+2. `npm install` y `npm run dev` → abre `http://localhost:3000` (redirige a `/login`).
+3. En `/register` crea cuenta (organización + negocio). Si Auth exige confirmar email, confírmalo y entra en `/login`.
+4. Revisa la UI Fase 2.5:
+   - Sidebar (móvil: botón Menú) con Dashboard, Contactos, Oportunidades.
+   - `/dashboard`: tarjetas Total Contactos / Total Oportunidades.
+   - `/contacts`: buscador + botón **Crear Nuevo Contacto** (modal).
+   - `/leads`: CRUD de oportunidades.
 5. Teléfono de contacto en E.164 (ej. `+51987654321`).
+6. Verificación: `npm test` y `npm run build`.
 
 ## Migraciones
 

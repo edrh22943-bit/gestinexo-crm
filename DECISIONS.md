@@ -24,3 +24,7 @@ Este archivo sirve para que el Agente registre las decisiones importantes que to
 | 2026-11-17 | `organizationId`/`businessId` siempre desde membresía (`users`), nunca del form | Aceptar tenant ids del cliente | Evita que un usuario escriba en otro negocio aunque RLS falle o se omita |
 | 2026-11-17 | Rutas CRM con `export const instant = false` (Cache Components) | Suspense + `use cache: private` en toda la UI | MVP autenticado entero es request-time; opt-out evita bloqueos de build |
 | 2026-11-17 | Una membresía activa = primer `users` row del auth user | Selector multi-negocio en UI | Alcance Fase 2; multi-negocio ya modelado en schema |
+| 2026-12-09 | Layout CRM con sidebar (desktop) + drawer (móvil) vía `AppShell` | Mantener top-nav de Fase 2 | Navegación clara Dashboard/Contactos/Oportunidades; brand Gestinexo hero en sidebar |
+| 2026-12-09 | Tipografía Fraunces (marca) + Plus Jakarta Sans (UI) vía `next/font` | Inter/system; shadcn tipografía default | Cumple brief visual sin stacks genéricos; sin añadir dependencia shadcn |
+| 2026-12-09 | Tokens CSS `--gx-*` (teal profundo + arena cálida suave) | Purple-on-white; cream+terracotta; dark mode forzado | Identidad Gestinexo ya marcada en Fase 2; evita clichés AI |
+| 2026-12-09 | Alta de contactos en modal + buscador client-side en tabla | Formulario siempre visible; página `/contacts/new` | Menos clutter en la vista tabla; filtros locales sin cambiar queries RLS |

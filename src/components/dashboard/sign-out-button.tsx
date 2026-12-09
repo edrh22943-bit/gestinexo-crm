@@ -11,7 +11,7 @@ export function SignOutButton() {
       type="button"
       disabled={pending}
       onClick={() => startTransition(() => signOutAction())}
-      className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+      className="gx-btn-secondary w-full px-3 py-1.5 text-sm disabled:opacity-60"
     >
       {pending ? "Saliendo…" : "Salir"}
     </button>
