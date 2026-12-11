@@ -141,11 +141,20 @@ describe("multi-tenant isolation: Negocio A ↛ Negocio B", () => {
 });
 
 describe("SQL migration RLS coverage", () => {
-  const migrationPath = path.resolve(
+  const migrationsDir = path.resolve(
     __dirname,
-    "../../../supabase/migrations/20261117050000_phase1_core_schema.sql",
+    "../../../supabase/migrations",
   );
-  const sql = readFileSync(migrationPath, "utf8");
+  const phase1Path = path.join(
+    migrationsDir,
+    "20261117050000_phase1_core_schema.sql",
+  );
+  const bootstrapPath = path.join(
+    migrationsDir,
+    "20261209070000_bootstrap_new_tenant.sql",
+  );
+  const sql = readFileSync(phase1Path, "utf8");
+  const bootstrapSql = readFileSync(bootstrapPath, "utf8");
 
   const businessTables = [
     "contacts",
@@ -207,5 +216,18 @@ describe("SQL migration RLS coverage", () => {
       expect(untilNext).toMatch(/organization_id uuid not null/i);
       expect(untilNext).toMatch(/business_id uuid not null/i);
     }
+  });
+
+  it("defines SECURITY DEFINER bootstrap_new_tenant for signup chicken-egg", () => {
+    expect(bootstrapSql).toMatch(/create or replace function public\.bootstrap_new_tenant/i);
+    expect(bootstrapSql).toMatch(/security definer/i);
+    expect(bootstrapSql).toMatch(/grant execute[\s\S]*to service_role/i);
+    expect(bootstrapSql).toMatch(/grant execute[\s\S]*to authenticated/i);
+    expect(bootstrapSql).toMatch(/revoke all on function public\.bootstrap_new_tenant/i);
+    expect(bootstrapSql).toMatch(/insert into public\.organizations/i);
+    expect(bootstrapSql).toMatch(/insert into public\.businesses/i);
+    expect(bootstrapSql).toMatch(/insert into public\.users/i);
+    expect(bootstrapSql).toMatch(/insert into public\.pipelines/i);
+    expect(bootstrapSql).toMatch(/insert into public\.pipeline_stages/i);
   });
 });

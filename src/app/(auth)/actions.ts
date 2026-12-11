@@ -1,6 +1,12 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { formatRegisterError, toUserFacingAuthError } from "@/lib/auth/errors";
+import {
+  assertSupabaseUrlReachable,
+  getPublicSupabaseEnv,
+} from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import { bootstrapTenantForUser } from "@/lib/tenant/bootstrap";
 
@@ -8,6 +14,14 @@ export type AuthActionState = {
   error?: string;
   success?: string;
 };
+
+async function requestOrigin(): Promise<string | undefined> {
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host");
+  if (!host) return undefined;
+  const proto = h.get("x-forwarded-proto") ?? "http";
+  return `${proto}://${host}`;
+}
 
 export async function loginAction(
   _prev: AuthActionState,
@@ -21,10 +35,24 @@ export async function loginAction(
     return { error: "Email y contraseña son obligatorios" };
   }
 
-  const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) {
-    return { error: "Credenciales inválidas" };
+  try {
+    const supabase = await createClient();
+    const { error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+    if (error) {
+      if (
+        /fetch failed|failed to fetch|enotfound|econnrefused|email not confirmed/i.test(
+          error.message,
+        )
+      ) {
+        return { error: formatRegisterError("auth", error) };
+      }
+      return { error: "Credenciales inválidas" };
+    }
+  } catch (e) {
+    return { error: toUserFacingAuthError(e) };
   }
 
   redirect(next.startsWith("/") ? next : "/dashboard");
@@ -47,28 +75,47 @@ export async function registerAction(
     return { error: "La contraseña debe tener al menos 8 caracteres" };
   }
 
-  const supabase = await createClient();
-  const { data, error } = await supabase.auth.signUp({
-    email,
-    password,
-    options: {
-      data: { full_name: fullName },
-    },
-  });
+  let authUserId: string | undefined;
+  let hasSession = false;
 
-  if (error) {
-    return { error: error.message };
-  }
-
-  const authUserId = data.user?.id;
-  if (!authUserId) {
-    return {
-      error: "No se pudo crear el usuario. Revisa la configuración de Auth.",
-    };
+  try {
+    const { url } = getPublicSupabaseEnv();
+    await assertSupabaseUrlReachable(url);
+  } catch (e) {
+    return { error: formatRegisterError("env", e) };
   }
 
   try {
-    // Service-role bootstrap works even when email confirmation delays the session.
+    const origin = await requestOrigin();
+    const supabase = await createClient();
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: { full_name: fullName },
+        // Does not disable email confirm; only sets where the confirm link returns.
+        ...(origin ? { emailRedirectTo: `${origin}/login` } : {}),
+      },
+    });
+
+    if (error) {
+      return { error: formatRegisterError("auth", error) };
+    }
+
+    authUserId = data.user?.id;
+    hasSession = Boolean(data.session);
+    if (!authUserId) {
+      return {
+        error:
+          "Auth: no se pudo crear el usuario. Revisa Authentication → Providers (Email) y URL Configuration en el dashboard.",
+      };
+    }
+  } catch (e) {
+    return { error: formatRegisterError("auth", e) };
+  }
+
+  try {
+    // Service-role RPC works even when email confirmation delays the session.
     await bootstrapTenantForUser({
       authUserId,
       email,
@@ -77,15 +124,15 @@ export async function registerAction(
       businessName,
     });
   } catch (e) {
-    const message =
-      e instanceof Error ? e.message : "Error al crear organización/negocio";
-    return { error: message };
+    return {
+      error: `${formatRegisterError("bootstrap", e)} Auth ya creó el usuario; no reintentes el mismo email en bucle. Aplica la migración bootstrap_new_tenant si falta, verifica SUPABASE_SERVICE_ROLE_KEY y vuelve a intentar el bootstrap (o usa otro email).`,
+    };
   }
 
-  if (!data.session) {
+  if (!hasSession) {
     return {
       success:
-        "Cuenta creada. Confirma tu email y luego inicia sesión para entrar al CRM.",
+        "Cuenta y negocio creados. Confirma tu email (si Auth lo exige) y luego inicia sesión. No desactivamos la confirmación desde el código.",
     };
   }
 

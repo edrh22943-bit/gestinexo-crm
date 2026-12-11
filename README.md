@@ -18,32 +18,63 @@ npm test         # tests (tenant scope + aislamiento RLS A↛B + payloads)
 npm run lint
 ```
 
+Windows (PowerShell) — escribe `.env.local` **línea a línea** (evita `Set-Content` con comas que rompe el archivo):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\write-env.ps1
+```
+
 ## Variables de entorno
 
-Copia `.env.example` → `.env.local` y completa valores de tu proyecto Supabase.
-Nunca expongas `SUPABASE_SERVICE_ROLE_KEY` al cliente.
-`SUPABASE_SERVICE_ROLE_KEY` es necesaria en el servidor para el bootstrap de
-organización/negocio al registrarse.
+Copia `.env.example` → `.env.local`, o usa `scripts/write-env.ps1`.
+Nunca expongas secret/`service_role` al cliente. El bootstrap de registro las necesita en el servidor.
+
+| Variable | Dónde | Uso |
+|----------|-------|-----|
+| `NEXT_PUBLIC_SUPABASE_URL` | Project URL | Cliente Auth/DB |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | publishable `sb_publishable_…` o anon JWT | Cliente con RLS |
+| `SUPABASE_SERVICE_ROLE_KEY` | secret `sb_secret_…` o service_role JWT | Solo server: bootstrap |
+
+Aliases opcionales (mismo valor): `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`.
+Opcional: `SUPABASE_PROJECT_REF=zmjszyfxitcdoxdmvtwh` para atrapar typos de URL.
+
+`@supabase/supabase-js` ≥ 2.110 envía `sb_publishable_` / `sb_secret_` en el header `apikey` (no como Bearer JWT). Este repo usa **2.120+**.
+
+Tras editar `.env.local`, reinicia `npm run dev` (Next no recarga env al vuelo).
+
+### Si `/register` falla al conectar
+
+1. Confirma `.env.local` con las 3 variables (en Windows: `write-env.ps1`, no `Set-Content` con listas/comas).
+2. URL `https://<ref>.supabase.co` — el ref hosted suele tener **20** caracteres. Ejemplo placeholder: `https://zmjszyfxitcdoxdmvtwh.supabase.co`. Un typo (p.ej. falta una `i`) → DNS / `fetch failed`.
+3. Dashboard: proyecto **Active**; Auth URL Site `http://localhost:3000` + Redirect `http://localhost:3000/**`.
+4. Email provider ON. Confirm email ON → confirma correo antes de `/login`.
+5. Migraciones: schema Fase 1 + `bootstrap_new_tenant` (RPC).
+6. Abre la Project URL en el navegador — debe resolver DNS.
+
+Si Auth crea users pero el form falla: **Bootstrap** (service/secret key + RPC). Usa **email nuevo** si reintentaste mucho.
+
+`emailRedirectTo` → `/login` si hay Host; no desactivamos confirm email por código.
 
 ## Cómo probar (Fase 2 / 2.5 UI)
 
-1. Copia `.env.example` → `.env.local` y completa:
-   - `NEXT_PUBLIC_SUPABASE_URL`
-   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-   - `SUPABASE_SERVICE_ROLE_KEY` (solo servidor; bootstrap al registrarse)
-2. `npm install` y `npm run dev` → abre `http://localhost:3000` (redirige a `/login`).
-3. En `/register` crea cuenta (organización + negocio). Si Auth exige confirmar email, confírmalo y entra en `/login`.
-4. Revisa la UI Fase 2.5:
-   - Sidebar (móvil: botón Menú) con Dashboard, Contactos, Oportunidades.
-   - `/dashboard`: tarjetas Total Contactos / Total Oportunidades.
-   - `/contacts`: buscador + botón **Crear Nuevo Contacto** (modal).
-   - `/leads`: CRUD de oportunidades.
-5. Teléfono de contacto en E.164 (ej. `+51987654321`).
-6. Verificación: `npm test` y `npm run build`.
+1. Genera `.env.local` (`write-env.ps1` o copia `.env.example`) con URL + publishable/anon + secret/service_role.
+2. `npm install` y `npm run dev` → `http://localhost:3000`.
+3. `/register` con **email nuevo**. Si Auth pide confirm, confírmalo y entra en `/login`.
+4. UI Fase 2.5: sidebar, dashboard, contactos, leads.
+5. Teléfono E.164 (ej. `+51987654321`).
+6. `npm test` y `npm run build`.
 
 ## Migraciones
 
 SQL en `supabase/migrations/`. **No aplicar a producción sin autorización explícita** (ver `.cursor/rules`).
+
+Orden local / remoto (SQL Editor o CLI; el agente no aplica remoto sin OK de Dante):
+
+1. `20261117050000_phase1_core_schema.sql`
+2. `20261209070000_bootstrap_new_tenant.sql`
+
+Tras aplicar (2), en SQL Editor: `select proname from pg_proc where proname = 'bootstrap_new_tenant';` debe devolver una fila.
+En el proyecto `zmjszyfxitcdoxdmvtwh` la RPC ya está aplicada.
 
 ## Estructura
 
