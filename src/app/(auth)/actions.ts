@@ -79,6 +79,8 @@ export async function registerAction(
   let hasSession = false;
 
   try {
+    // Hard: missing env, bad URL, suspicious ref length / SUPABASE_PROJECT_REF mismatch.
+    // Soft: Node dns.lookup ENOTFOUND (common on Windows) — still attempt Auth.
     const { url } = getPublicSupabaseEnv();
     await assertSupabaseUrlReachable(url);
   } catch (e) {

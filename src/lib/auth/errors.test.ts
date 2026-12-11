@@ -15,15 +15,24 @@ describe("toUserFacingAuthError / formatRegisterError", () => {
     expect(msg).toMatch(/SERVICE_ROLE|SECRET_KEY|bootstrap_new_tenant/i);
   });
 
-  it("surfaces DNS / typo ref errors as Configuración", () => {
+  it("surfaces typo ref length errors as Configuración", () => {
     const msg = formatRegisterError(
       "env",
       new Error(
-        'DNS failed for zmjszyfxcdoxdmvtwh.supabase.co (ref zmjszyfxcdoxdmvtwh) [ENOTFOUND]',
+        'Suspicious Supabase project ref "zmjszyfxcdoxdmvtwh" (length 19). Hosted refs are usually 20 characters.',
       ),
     );
     expect(msg).toMatch(/^Configuración:/);
-    expect(msg).toMatch(/DNS failed/);
+    expect(msg).toMatch(/Suspicious Supabase project ref/);
+  });
+
+  it("maps real Auth ENOTFOUND/network to Auth guidance (not hard DNS block)", () => {
+    const msg = formatRegisterError(
+      "auth",
+      new Error("getaddrinfo ENOTFOUND zmjszyfxitcdoxdmvtwh.supabase.co"),
+    );
+    expect(msg).toMatch(/^Auth:/);
+    expect(msg).toMatch(/NEXT_PUBLIC_SUPABASE_URL/);
   });
 
   it("maps missing env with variable name", () => {
