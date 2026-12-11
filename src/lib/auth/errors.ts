@@ -53,13 +53,18 @@ export function formatRegisterError(
     return `${prefix}: falta la variable ${missing[1]} en .env.local. Cópiala desde .env.example (service role solo en servidor) y reinicia npm run dev.`;
   }
 
-  // Hard config only (ref length / expected-ref mismatch). DNS soft-fail is not a blocker.
+  // Hard config only (ref length / expected-ref mismatch). Never paint DNS lookup as Configuración.
   if (
     /Suspicious Supabase project ref|does not match SUPABASE_PROJECT_REF/i.test(
       raw,
     )
   ) {
     return `Configuración: ${raw}`;
+  }
+
+  // Legacy hard preflight copy ("DNS failed… [ENOTFOUND]") or soft leftovers → Auth guidance.
+  if (/DNS failed|DNS lookup soft-failed|dns\.lookup/i.test(raw)) {
+    return "Auth: no se pudo conectar con Supabase. Revisa NEXT_PUBLIC_SUPABASE_URL (ref de 20 caracteres, sin typos) y la publishable/anon key en .env.local; en Windows usa scripts/write-env.ps1. Reinicia npm run dev.";
   }
 
   if (NETWORK_RE.test(raw) || INVALID_URL_RE.test(raw)) {
