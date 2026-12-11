@@ -3,6 +3,10 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { formatRegisterError, toUserFacingAuthError } from "@/lib/auth/errors";
+import {
+  assertSupabaseUrlReachable,
+  getPublicSupabaseEnv,
+} from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import { bootstrapTenantForUser } from "@/lib/tenant/bootstrap";
 
@@ -73,6 +77,13 @@ export async function registerAction(
 
   let authUserId: string | undefined;
   let hasSession = false;
+
+  try {
+    const { url } = getPublicSupabaseEnv();
+    await assertSupabaseUrlReachable(url);
+  } catch (e) {
+    return { error: formatRegisterError("env", e) };
+  }
 
   try {
     const origin = await requestOrigin();

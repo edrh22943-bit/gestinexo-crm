@@ -12,7 +12,18 @@ describe("toUserFacingAuthError / formatRegisterError", () => {
   it("maps bootstrap network errors differently from Auth", () => {
     const msg = formatRegisterError("bootstrap", new Error("fetch failed"));
     expect(msg).toMatch(/^Bootstrap:/);
-    expect(msg).toMatch(/SERVICE_ROLE|bootstrap_new_tenant/i);
+    expect(msg).toMatch(/SERVICE_ROLE|SECRET_KEY|bootstrap_new_tenant/i);
+  });
+
+  it("surfaces DNS / typo ref errors as Configuración", () => {
+    const msg = formatRegisterError(
+      "env",
+      new Error(
+        'DNS failed for zmjszyfxcdoxdmvtwh.supabase.co (ref zmjszyfxcdoxdmvtwh) [ENOTFOUND]',
+      ),
+    );
+    expect(msg).toMatch(/^Configuración:/);
+    expect(msg).toMatch(/DNS failed/);
   });
 
   it("maps missing env with variable name", () => {

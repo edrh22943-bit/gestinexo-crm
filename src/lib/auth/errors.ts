@@ -53,15 +53,23 @@ export function formatRegisterError(
     return `${prefix}: falta la variable ${missing[1]} en .env.local. Cópiala desde .env.example (service role solo en servidor) y reinicia npm run dev.`;
   }
 
+  if (/DNS failed|Suspicious Supabase project ref|does not match SUPABASE_PROJECT_REF/i.test(raw)) {
+    return `Configuración: ${raw}`;
+  }
+
   if (NETWORK_RE.test(raw) || INVALID_URL_RE.test(raw)) {
     if (phase === "bootstrap") {
-      return "Bootstrap: no se pudo llamar a la API REST/RPC de Supabase (mismo host que Auth). Revisa SUPABASE_SERVICE_ROLE_KEY, reinicia npm run dev y confirma que la migración bootstrap_new_tenant esté aplicada.";
+      return "Bootstrap: no se pudo llamar a la API REST/RPC de Supabase (mismo host que Auth). Revisa SUPABASE_SERVICE_ROLE_KEY o SUPABASE_SECRET_KEY (sb_secret_…), reinicia npm run dev y confirma que la migración bootstrap_new_tenant esté aplicada.";
     }
-    return "Auth: no se pudo conectar con Supabase. Revisa NEXT_PUBLIC_SUPABASE_URL y NEXT_PUBLIC_SUPABASE_ANON_KEY en .env.local, reinicia npm run dev y confirma que el proyecto esté Active.";
+    return "Auth: no se pudo conectar con Supabase. Revisa NEXT_PUBLIC_SUPABASE_URL (ref de 20 caracteres, sin typos) y la publishable/anon key en .env.local; en Windows usa scripts/write-env.ps1. Reinicia npm run dev.";
   }
 
   if (/invalid api key|invalid jwt/i.test(raw)) {
-    return `${prefix}: clave de Supabase inválida. En Project Settings → API vuelve a copiar anon (pública) y service_role (solo servidor).`;
+    return `${prefix}: clave de Supabase inválida. Usa sb_publishable_… (o anon JWT) en NEXT_PUBLIC_* y sb_secret_… (o service_role JWT) solo en servidor.`;
+  }
+
+  if (/looks like a secret key|looks like a publishable key/i.test(raw)) {
+    return `Configuración: ${raw}`;
   }
 
   if (MISSING_RPC_RE.test(raw) && phase === "bootstrap") {
