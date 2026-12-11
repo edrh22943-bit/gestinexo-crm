@@ -35,6 +35,18 @@ describe("toUserFacingAuthError / formatRegisterError", () => {
     expect(msg).toMatch(/NEXT_PUBLIC_SUPABASE_URL/);
   });
 
+  it("never paints legacy DNS failed copy as Configuración error", () => {
+    const msg = formatRegisterError(
+      "env",
+      new Error(
+        "DNS failed for zmjszyfxitcdoxdmvtwh.supabase.co (ref zmjszyfxitcdoxdmvtwh) [ENOTFOUND]. Open the Project URL in a browser and fix typos in NEXT_PUBLIC_SUPABASE_URL.",
+      ),
+    );
+    expect(msg).toMatch(/^Auth:/);
+    expect(msg).not.toMatch(/^Configuración:/);
+    expect(msg).not.toMatch(/DNS failed/);
+  });
+
   it("maps missing env with variable name", () => {
     const msg = formatRegisterError(
       "bootstrap",

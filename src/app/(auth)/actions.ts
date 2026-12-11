@@ -3,10 +3,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { formatRegisterError, toUserFacingAuthError } from "@/lib/auth/errors";
-import {
-  assertSupabaseUrlReachable,
-  getPublicSupabaseEnv,
-} from "@/lib/supabase/env";
+import { getPublicSupabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import { bootstrapTenantForUser } from "@/lib/tenant/bootstrap";
 
@@ -79,10 +76,9 @@ export async function registerAction(
   let hasSession = false;
 
   try {
-    // Hard: missing env, bad URL, suspicious ref length / SUPABASE_PROJECT_REF mismatch.
-    // Soft: Node dns.lookup ENOTFOUND (common on Windows) — still attempt Auth.
-    const { url } = getPublicSupabaseEnv();
-    await assertSupabaseUrlReachable(url);
+    // Structural only: missing env, bad URL, suspicious ref length / REF mismatch.
+    // No dns.lookup preflight — Windows Node can ENOTFOUND while HTTP Auth works.
+    getPublicSupabaseEnv();
   } catch (e) {
     return { error: formatRegisterError("env", e) };
   }

@@ -124,51 +124,6 @@ export function assertSecretApiKey(key: string, sourceName: string): string {
   return key;
 }
 
-export type SupabaseUrlReachability = {
-  /** Always true after structural validation; DNS failure is soft. */
-  ok: true;
-  host: string;
-  projectRef: string | null;
-  /** Present when Node dns.lookup failed; Auth/fetch may still work. */
-  dnsWarning?: string;
-};
-
-/**
- * Structural URL/ref checks stay hard (typo length, protocol).
- * DNS lookup is soft: on Windows, Node can ENOTFOUND while the host is
- * reachable over HTTP — prefer ipv4first and never block register on lookup.
- */
-export async function assertSupabaseUrlReachable(
-  url: string,
-): Promise<SupabaseUrlReachability> {
-  const { url: normalized, projectRef } = assertSupabaseUrl(url);
-  const host = new URL(normalized).hostname;
-
-  try {
-    const dnsPromises = await import("node:dns/promises");
-    const dns = await import("node:dns");
-    // Prefer IPv4 first: some Windows/Node setups fail dual-stack lookup.
-    if (typeof dns.setDefaultResultOrder === "function") {
-      dns.setDefaultResultOrder("ipv4first");
-    }
-    await dnsPromises.lookup(host);
-    return { ok: true, host, projectRef };
-  } catch (e) {
-    const code =
-      e && typeof e === "object" && "code" in e
-        ? String((e as { code: unknown }).code)
-        : "";
-    return {
-      ok: true,
-      host,
-      projectRef,
-      dnsWarning: `DNS lookup soft-failed for ${host}${
-        projectRef ? ` (ref ${projectRef})` : ""
-      }${code ? ` [${code}]` : ""}; proceeding to Auth/fetch.`,
-    };
-  }
-}
-
 export function getPublicSupabaseEnv(): PublicSupabaseEnv {
   const { url, projectRef } = assertSupabaseUrl(
     requireEnv(

@@ -1,9 +1,8 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   assertPublicApiKey,
   assertSecretApiKey,
   assertSupabaseUrl,
-  assertSupabaseUrlReachable,
   getPublicSupabaseEnv,
   getServiceRoleKey,
   parseSupabaseProjectRef,
@@ -78,40 +77,6 @@ describe("supabase env accessors", () => {
     expect(() =>
       assertSupabaseUrl("https://zmjszyfxcdoxdmvtwh.supabase.co"),
     ).toThrow(/Suspicious Supabase project ref/);
-  });
-
-  it("keeps ref-length typos hard even via reachability helper", async () => {
-    await expect(
-      assertSupabaseUrlReachable("https://zmjszyfxcdoxdmvtwh.supabase.co"),
-    ).rejects.toThrow(/Suspicious Supabase project ref/);
-  });
-
-  it("does not block on dns.lookup ENOTFOUND (soft warning)", async () => {
-    const enotfound = Object.assign(new Error("getaddrinfo ENOTFOUND"), {
-      code: "ENOTFOUND",
-    });
-    vi.doMock("node:dns/promises", () => ({
-      lookup: vi.fn().mockRejectedValue(enotfound),
-    }));
-    vi.doMock("node:dns", () => ({
-      setDefaultResultOrder: vi.fn(),
-    }));
-
-    // Re-import after mocks so dynamic import() inside the helper sees them.
-    vi.resetModules();
-    const { assertSupabaseUrlReachable: probe } = await import("./env");
-    const result = await probe(
-      "https://zmjszyfxitcdoxdmvtwh.supabase.co",
-    );
-
-    expect(result.ok).toBe(true);
-    expect(result.dnsWarning).toMatch(/soft-failed/);
-    expect(result.dnsWarning).toMatch(/ENOTFOUND/);
-    expect(result.projectRef).toBe("zmjszyfxitcdoxdmvtwh");
-
-    vi.doUnmock("node:dns/promises");
-    vi.doUnmock("node:dns");
-    vi.resetModules();
   });
 
   it("rejects URL that does not match SUPABASE_PROJECT_REF", () => {
