@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireActiveMembership } from "@/lib/auth/membership";
+import { toUserFacingCrmError } from "@/lib/crm/errors";
 import { buildLeadInsert, buildLeadUpdate } from "@/lib/leads/payload";
 import { createClient } from "@/lib/supabase/server";
 import { toTenantFilter } from "@/lib/tenant/scope";
@@ -30,7 +31,7 @@ export async function createLeadAction(
   const supabase = await createClient();
   const { error } = await supabase.from("leads").insert(built.payload);
   if (error) {
-    return { error: error.message };
+    return { error: toUserFacingCrmError(error, "lead") };
   }
 
   revalidatePath("/leads");
@@ -70,7 +71,7 @@ export async function updateLeadAction(
     .select("id");
 
   if (error) {
-    return { error: error.message };
+    return { error: toUserFacingCrmError(error, "lead") };
   }
   if (!data?.length) {
     return { error: "Oportunidad no encontrada o sin permiso" };
@@ -81,16 +82,19 @@ export async function updateLeadAction(
   return { success: "Oportunidad actualizada" };
 }
 
-export async function deleteLeadAction(formData: FormData): Promise<void> {
+export async function deleteLeadAction(
+  _prev: LeadActionState,
+  formData: FormData,
+): Promise<LeadActionState> {
   const membership = await requireActiveMembership();
   const id = String(formData.get("id") ?? "");
   if (!id) {
-    return;
+    return { error: "Oportunidad no válida" };
   }
 
   const filter = toTenantFilter(membership);
   const supabase = await createClient();
-  await supabase
+  const { data, error } = await supabase
     .from("leads")
     .delete()
     .eq("id", id)
@@ -98,6 +102,14 @@ export async function deleteLeadAction(formData: FormData): Promise<void> {
     .eq("business_id", filter.business_id)
     .select("id");
 
+  if (error) {
+    return { error: toUserFacingCrmError(error, "lead") };
+  }
+  if (!data?.length) {
+    return { error: "Oportunidad no encontrada o sin permiso" };
+  }
+
   revalidatePath("/leads");
   revalidatePath("/dashboard");
+  return { success: "Oportunidad eliminada" };
 }

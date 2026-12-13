@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 import {
   createLeadAction,
@@ -22,11 +23,27 @@ export function LeadCreateForm({
   const [state, formAction, pending] = useActionState(createLeadAction, initial);
 
   if (!pipelineId || contacts.length === 0 || stages.length === 0) {
+    const needsContact = contacts.length === 0;
     return (
-      <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-        Para crear oportunidades necesitas al menos un contacto y un embudo con
-        etapas (se crean al registrarte). Crea un contacto primero.
-      </p>
+      <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+        <p>
+          Para crear oportunidades necesitas al menos un contacto y un embudo con
+          etapas (se crean al registrarte).
+          {needsContact
+            ? " Crea un contacto primero."
+            : " Revisa que el embudo tenga etapas."}
+        </p>
+        {needsContact ? (
+          <p className="mt-2">
+            <Link
+              href="/contacts"
+              className="font-semibold text-gx-brand-deep underline underline-offset-2 hover:text-gx-ink"
+            >
+              Ir a Contactos
+            </Link>
+          </p>
+        ) : null}
+      </div>
     );
   }
 

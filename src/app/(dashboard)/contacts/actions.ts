@@ -6,6 +6,7 @@ import {
   buildContactInsert,
   buildContactUpdate,
 } from "@/lib/contacts/payload";
+import { toUserFacingCrmError } from "@/lib/crm/errors";
 import { createClient } from "@/lib/supabase/server";
 import { toTenantFilter } from "@/lib/tenant/scope";
 
@@ -31,11 +32,12 @@ export async function createContactAction(
   const supabase = await createClient();
   const { error } = await supabase.from("contacts").insert(built.payload);
   if (error) {
-    return { error: error.message };
+    return { error: toUserFacingCrmError(error, "contact") };
   }
 
   revalidatePath("/contacts");
   revalidatePath("/dashboard");
+  revalidatePath("/leads");
   return { success: "Contacto creado" };
 }
 
@@ -69,7 +71,7 @@ export async function updateContactAction(
     .select("id");
 
   if (error) {
-    return { error: error.message };
+    return { error: toUserFacingCrmError(error, "contact") };
   }
   if (!data?.length) {
     return { error: "Contacto no encontrado o sin permiso" };
@@ -77,19 +79,23 @@ export async function updateContactAction(
 
   revalidatePath("/contacts");
   revalidatePath("/dashboard");
+  revalidatePath("/leads");
   return { success: "Contacto actualizado" };
 }
 
-export async function deleteContactAction(formData: FormData): Promise<void> {
+export async function deleteContactAction(
+  _prev: ContactActionState,
+  formData: FormData,
+): Promise<ContactActionState> {
   const membership = await requireActiveMembership();
   const id = String(formData.get("id") ?? "");
   if (!id) {
-    return;
+    return { error: "Contacto no válido" };
   }
 
   const filter = toTenantFilter(membership);
   const supabase = await createClient();
-  await supabase
+  const { data, error } = await supabase
     .from("contacts")
     .delete()
     .eq("id", id)
@@ -97,7 +103,15 @@ export async function deleteContactAction(formData: FormData): Promise<void> {
     .eq("business_id", filter.business_id)
     .select("id");
 
+  if (error) {
+    return { error: toUserFacingCrmError(error, "contact") };
+  }
+  if (!data?.length) {
+    return { error: "Contacto no encontrado o sin permiso" };
+  }
+
   revalidatePath("/contacts");
   revalidatePath("/dashboard");
   revalidatePath("/leads");
+  return { success: "Contacto eliminado" };
 }

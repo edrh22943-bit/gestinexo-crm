@@ -1,6 +1,7 @@
 import { LeadCreateForm } from "@/components/leads/lead-create-form";
-import { LeadRow } from "@/components/leads/lead-row";
+import { LeadsPanel } from "@/components/leads/leads-panel";
 import { requireActiveMembership } from "@/lib/auth/membership";
+import { toUserFacingCrmError } from "@/lib/crm/errors";
 import { createClient } from "@/lib/supabase/server";
 import { toTenantFilter } from "@/lib/tenant/scope";
 
@@ -54,6 +55,15 @@ export default async function LeadsPage() {
   const stageNameById = new Map(
     (stagesResult.data ?? []).map((s) => [s.id, s.name]),
   );
+  const canCreate =
+    Boolean(pipelineId) && contacts.length > 0 && stages.length > 0;
+
+  const items = (leadsResult.data ?? []).map((lead) => ({
+    lead,
+    contactName: contactNameById.get(lead.contact_id) ?? lead.contact_id,
+    stageName: stageNameById.get(lead.stage_id) ?? lead.stage_id,
+    pipelineId: lead.pipeline_id || pipelineId,
+  }));
 
   return (
     <div className="flex flex-col gap-8">
@@ -66,61 +76,29 @@ export default async function LeadsPage() {
         </p>
       </div>
 
-      <LeadCreateForm
-        contacts={contacts}
-        stages={stages}
-        pipelineId={pipelineId}
-      />
+      <div id="nueva-oportunidad">
+        <LeadCreateForm
+          contacts={contacts}
+          stages={stages}
+          pipelineId={pipelineId}
+        />
+      </div>
 
       {leadsResult.error ? (
-        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          {leadsResult.error.message}
+        <p
+          className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+          role="alert"
+        >
+          {toUserFacingCrmError(leadsResult.error, "lead")}
         </p>
       ) : null}
 
-      <div className="gx-panel overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="min-w-full text-left">
-            <thead className="border-b border-gx-line bg-gx-surface/80 text-xs uppercase tracking-wide text-gx-muted">
-              <tr>
-                <th className="px-4 py-3 font-semibold">Título</th>
-                <th className="px-4 py-3 font-semibold">Contacto</th>
-                <th className="px-4 py-3 font-semibold">Etapa</th>
-                <th className="px-4 py-3 font-semibold">Monto</th>
-                <th className="px-4 py-3 font-semibold text-right">Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(leadsResult.data ?? []).length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={5}
-                    className="px-4 py-10 text-center text-sm text-gx-muted"
-                  >
-                    No hay oportunidades todavía.
-                  </td>
-                </tr>
-              ) : (
-                (leadsResult.data ?? []).map((lead) => (
-                  <LeadRow
-                    key={lead.id}
-                    lead={lead}
-                    contacts={contacts}
-                    stages={stages}
-                    pipelineId={lead.pipeline_id || pipelineId}
-                    contactName={
-                      contactNameById.get(lead.contact_id) ?? lead.contact_id
-                    }
-                    stageName={
-                      stageNameById.get(lead.stage_id) ?? lead.stage_id
-                    }
-                  />
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <LeadsPanel
+        items={items}
+        contacts={contacts}
+        stages={stages}
+        canCreate={canCreate}
+      />
     </div>
   );
 }

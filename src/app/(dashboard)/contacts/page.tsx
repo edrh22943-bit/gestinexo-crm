@@ -1,5 +1,6 @@
 import { ContactsPanel } from "@/components/contacts/contacts-panel";
 import { requireActiveMembership } from "@/lib/auth/membership";
+import { toUserFacingCrmError } from "@/lib/crm/errors";
 import { createClient } from "@/lib/supabase/server";
 import { toTenantFilter } from "@/lib/tenant/scope";
 
@@ -29,8 +30,11 @@ export default async function ContactsPage() {
       </div>
 
       {error ? (
-        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          {error.message}
+        <p
+          className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+          role="alert"
+        >
+          {toUserFacingCrmError(error, "contact")}
         </p>
       ) : null}
 
