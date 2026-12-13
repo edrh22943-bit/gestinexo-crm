@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState } from "react";
 import {
   deleteContactAction,
@@ -25,7 +26,12 @@ export function ContactRow({ contact }: { contact: Contact }) {
     return (
       <tr className="border-t border-gx-line/80">
         <td className="px-4 py-3 text-sm font-medium text-gx-ink">
-          {contact.name}
+          <Link
+            href={`/contacts/${contact.id}`}
+            className="hover:text-gx-brand-deep hover:underline"
+          >
+            {contact.name}
+          </Link>
         </td>
         <td className="px-4 py-3 text-sm text-gx-muted">
           {contact.phone_e164 ?? "—"}
@@ -36,6 +42,12 @@ export function ContactRow({ contact }: { contact: Contact }) {
         <td className="px-4 py-3 text-right">
           <div className="flex flex-col items-end gap-1">
             <div className="flex justify-end gap-2">
+              <Link
+                href={`/contacts/${contact.id}`}
+                className="gx-btn-secondary px-2.5 py-1 text-xs"
+              >
+                Ver
+              </Link>
               <button
                 type="button"
                 onClick={() => setEditing(true)}

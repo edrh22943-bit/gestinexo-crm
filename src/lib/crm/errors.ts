@@ -40,7 +40,20 @@ const NOT_NULL_RE = /null value in column|not-null constraint/i;
 
 const CHECK_RE = /check constraint|violates check/i;
 
-export type CrmEntity = "contact" | "lead";
+export type CrmEntity = "contact" | "lead" | "stage" | "pipeline";
+
+function entityLabel(entity: CrmEntity): string {
+  switch (entity) {
+    case "lead":
+      return "oportunidad";
+    case "stage":
+      return "etapa";
+    case "pipeline":
+      return "embudo";
+    default:
+      return "contacto";
+  }
+}
 
 export function toUserFacingCrmError(
   error: unknown,
@@ -48,16 +61,22 @@ export function toUserFacingCrmError(
 ): string {
   const raw = rawMessage(error);
   const code = rawCode(error);
-  const label = entity === "lead" ? "oportunidad" : "contacto";
+  const label = entityLabel(entity);
 
   if (code === "23503" || FK_RESTRICT_RE.test(raw)) {
     if (entity === "contact") {
       return "No se puede eliminar el contacto: tiene oportunidades vinculadas. Elimina o reasigna esas oportunidades primero.";
     }
+    if (entity === "stage") {
+      return "No se puede eliminar la etapa: hay oportunidades vinculadas. Mueve esas oportunidades primero.";
+    }
     return "No se puede guardar la oportunidad: el contacto, embudo o etapa no es válido.";
   }
 
   if (code === "23505" || UNIQUE_RE.test(raw)) {
+    if (entity === "stage") {
+      return "Ya existe una etapa con ese nombre en el embudo.";
+    }
     return `Ya existe un ${label} con esos datos.`;
   }
 

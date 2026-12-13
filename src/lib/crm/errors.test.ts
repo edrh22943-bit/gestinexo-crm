@@ -43,4 +43,13 @@ describe("toUserFacingCrmError", () => {
       /oportunidad/i,
     );
   });
+
+  it("maps duplicate stage name", () => {
+    expect(
+      toUserFacingCrmError(
+        { code: "23505", message: "duplicate key value violates unique constraint" },
+        "stage",
+      ),
+    ).toMatch(/etapa con ese nombre/i);
+  });
 });

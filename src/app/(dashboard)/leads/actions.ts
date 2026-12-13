@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { requireActiveMembership } from "@/lib/auth/membership";
 import { toUserFacingCrmError } from "@/lib/crm/errors";
 import { buildLeadInsert, buildLeadUpdate } from "@/lib/leads/payload";
@@ -21,14 +22,28 @@ function readFormAmount(formData: FormData): string {
   return raw.trim();
 }
 
+function revalidateCrmPaths(leadId?: string, contactId?: string) {
+  revalidatePath("/leads");
+  revalidatePath("/dashboard");
+  revalidatePath("/pipeline");
+  revalidatePath("/contacts");
+  if (leadId) {
+    revalidatePath(`/leads/${leadId}`);
+  }
+  if (contactId) {
+    revalidatePath(`/contacts/${contactId}`);
+  }
+}
+
 export async function createLeadAction(
   _prev: LeadActionState,
   formData: FormData,
 ): Promise<LeadActionState> {
   const membership = await requireActiveMembership();
+  const contactId = String(formData.get("contactId") ?? "");
   const built = buildLeadInsert(membership, {
     title: String(formData.get("title") ?? ""),
-    contactId: String(formData.get("contactId") ?? ""),
+    contactId,
     pipelineId: String(formData.get("pipelineId") ?? ""),
     stageId: String(formData.get("stageId") ?? ""),
     amount: readFormAmount(formData),
@@ -43,8 +58,7 @@ export async function createLeadAction(
     return { error: toUserFacingCrmError(error, "lead") };
   }
 
-  revalidatePath("/leads");
-  revalidatePath("/dashboard");
+  revalidateCrmPaths(undefined, contactId || undefined);
   return { success: "Oportunidad creada" };
 }
 
@@ -58,9 +72,10 @@ export async function updateLeadAction(
     return { error: "Oportunidad no válida" };
   }
 
+  const contactId = String(formData.get("contactId") ?? "");
   const built = buildLeadUpdate({
     title: String(formData.get("title") ?? ""),
-    contactId: String(formData.get("contactId") ?? ""),
+    contactId,
     pipelineId: String(formData.get("pipelineId") ?? ""),
     stageId: String(formData.get("stageId") ?? ""),
     amount: readFormAmount(formData),
@@ -86,9 +101,63 @@ export async function updateLeadAction(
     return { error: "Oportunidad no encontrada o sin permiso" };
   }
 
-  revalidatePath("/leads");
-  revalidatePath("/dashboard");
+  revalidateCrmPaths(id, contactId || undefined);
   return { success: "Oportunidad actualizada" };
+}
+
+export async function moveLeadStageAction(
+  _prev: LeadActionState,
+  formData: FormData,
+): Promise<LeadActionState> {
+  const membership = await requireActiveMembership();
+  const id = String(formData.get("id") ?? "");
+  const stageId = String(formData.get("stageId") ?? "");
+  const pipelineId = String(formData.get("pipelineId") ?? "");
+
+  if (!id) {
+    return { error: "Oportunidad no válida" };
+  }
+  if (!stageId || !pipelineId) {
+    return { error: "Embudo y etapa son obligatorios" };
+  }
+
+  const filter = toTenantFilter(membership);
+  const supabase = await createClient();
+
+  // Ensure stage belongs to this business + pipeline (RLS + explicit filter).
+  const { data: stage, error: stageError } = await supabase
+    .from("pipeline_stages")
+    .select("id, pipeline_id")
+    .eq("id", stageId)
+    .eq("pipeline_id", pipelineId)
+    .eq("organization_id", filter.organization_id)
+    .eq("business_id", filter.business_id)
+    .maybeSingle();
+
+  if (stageError) {
+    return { error: toUserFacingCrmError(stageError, "stage") };
+  }
+  if (!stage) {
+    return { error: "Etapa no encontrada o sin permiso" };
+  }
+
+  const { data, error } = await supabase
+    .from("leads")
+    .update({ stage_id: stageId, pipeline_id: pipelineId })
+    .eq("id", id)
+    .eq("organization_id", filter.organization_id)
+    .eq("business_id", filter.business_id)
+    .select("id, contact_id");
+
+  if (error) {
+    return { error: toUserFacingCrmError(error, "lead") };
+  }
+  if (!data?.length) {
+    return { error: "Oportunidad no encontrada o sin permiso" };
+  }
+
+  revalidateCrmPaths(id, data[0]?.contact_id);
+  return { success: "Etapa actualizada" };
 }
 
 export async function deleteLeadAction(
@@ -109,7 +178,7 @@ export async function deleteLeadAction(
     .eq("id", id)
     .eq("organization_id", filter.organization_id)
     .eq("business_id", filter.business_id)
-    .select("id");
+    .select("id, contact_id");
 
   if (error) {
     return { error: toUserFacingCrmError(error, "lead") };
@@ -118,7 +187,6 @@ export async function deleteLeadAction(
     return { error: "Oportunidad no encontrada o sin permiso" };
   }
 
-  revalidatePath("/leads");
-  revalidatePath("/dashboard");
-  return { success: "Oportunidad eliminada" };
+  revalidateCrmPaths(id, data[0]?.contact_id);
+  redirect("/leads");
 }

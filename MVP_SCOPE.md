@@ -5,12 +5,13 @@
 - [x] Modelo multi-tenant: organizaciones, negocios, miembros. (schema + RLS Fase 1)
 - [x] RLS en todas las tablas de negocio. (migración + tests de aislamiento)
 - [x] CRUD de contactos (con campos básicos: nombre, teléfono, email). (Fase 2)
-- [ ] CRUD de embudos (pipelines) y etapas. (seed al registro; UI CRUD pendiente)
+- [x] Embudos/etapas: seed al registro + tablero kanban + crear/renombrar etapa + mover oportunidad. (MVP comercial)
 - [x] CRUD de oportunidades (leads) vinculadas a contactos y etapas. (Fase 2)
 - [ ] Integración básica con WhatsApp: recibir webhook, enviar mensaje de texto.
 - [ ] Registro básico de mensajes enviados/recibidos (para el módulo de costos).
-- [x] Dashboard simple: conteo de contactos y oportunidades. (Fase 2)
-- [x] Diseño visual UI: sidebar, auth moderna, tabla contactos con buscador/modal, métricas. (Fase 2.5)
+- [x] Dashboard: contactos, oportunidades abiertas y monto pipeline del negocio. (MVP comercial)
+- [x] Detalle usable de contacto y oportunidad (editar/eliminar/cambiar etapa). (MVP comercial)
+- [x] Diseño visual UI: sidebar, auth moderna, tablas, embudo kanban. (Fase 2.5 + MVP)
 
 ## Lo que NO está incluido (no construir todavía)
 - ❌ Inteligencia Artificial (asistente, clasificación, resúmenes).

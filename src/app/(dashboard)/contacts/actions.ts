@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { requireActiveMembership } from "@/lib/auth/membership";
 import {
   buildContactInsert,
@@ -38,6 +39,7 @@ export async function createContactAction(
   revalidatePath("/contacts");
   revalidatePath("/dashboard");
   revalidatePath("/leads");
+  revalidatePath("/pipeline");
   return { success: "Contacto creado" };
 }
 
@@ -78,8 +80,10 @@ export async function updateContactAction(
   }
 
   revalidatePath("/contacts");
+  revalidatePath(`/contacts/${id}`);
   revalidatePath("/dashboard");
   revalidatePath("/leads");
+  revalidatePath("/pipeline");
   return { success: "Contacto actualizado" };
 }
 
@@ -111,7 +115,9 @@ export async function deleteContactAction(
   }
 
   revalidatePath("/contacts");
+  revalidatePath(`/contacts/${id}`);
   revalidatePath("/dashboard");
   revalidatePath("/leads");
-  return { success: "Contacto eliminado" };
+  revalidatePath("/pipeline");
+  redirect("/contacts");
 }
