@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   coerceLeadAmount,
   formatLeadAmount,
+  formatMoneyPEN,
   parseAmount,
 } from "./amount";
 import { buildLeadInsert, buildLeadUpdate } from "./payload";
@@ -54,6 +55,13 @@ describe("formatLeadAmount / coerceLeadAmount (list UI)", () => {
   it("coerces DB string numerics to number | null", () => {
     expect(coerceLeadAmount("450.00")).toBe(450);
     expect(coerceLeadAmount(null)).toBe(null);
+  });
+});
+
+describe("formatMoneyPEN", () => {
+  it("formats pipeline totals in PEN", () => {
+    expect(formatMoneyPEN(1500)).toMatch(/S\/\s*1[,.\s]?500/);
+    expect(formatMoneyPEN(null)).toMatch(/S\/\s*0/);
   });
 });
 

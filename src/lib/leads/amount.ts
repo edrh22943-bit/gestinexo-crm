@@ -67,6 +67,21 @@ export function formatLeadAmount(
   });
 }
 
+/**
+ * Formats a pipeline / dashboard total in PEN. Null → "S/ 0".
+ */
+export function formatMoneyPEN(
+  value: number | string | null | undefined,
+): string {
+  const amount = coerceLeadAmount(value) ?? 0;
+  return amount.toLocaleString("es-PE", {
+    style: "currency",
+    currency: "PEN",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
+}
+
 function roundMoney(n: number): number {
   return Math.round(n * 100) / 100;
 }

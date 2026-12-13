@@ -43,7 +43,8 @@ export async function updateSession(request: NextRequest) {
   const isProtectedRoute =
     pathname.startsWith("/dashboard") ||
     pathname.startsWith("/contacts") ||
-    pathname.startsWith("/leads");
+    pathname.startsWith("/leads") ||
+    pathname.startsWith("/pipeline");
 
   if (!user && isProtectedRoute) {
     const redirectUrl = request.nextUrl.clone();

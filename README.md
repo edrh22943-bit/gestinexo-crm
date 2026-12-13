@@ -63,14 +63,17 @@ Si Auth crea users pero el form falla: **Bootstrap** (service/secret key + RPC).
 
 `emailRedirectTo` → `/login` si hay Host; no desactivamos confirm email por código.
 
-## Cómo probar (Fase 2 / 2.5 UI)
+## Cómo probar (MVP comercial)
 
 1. Genera `.env.local` (`write-env.ps1` o copia `.env.example`) con URL + publishable/anon + secret/service_role.
 2. `npm install` y `npm run dev` → `http://localhost:3000`.
 3. `/register` con **email nuevo**. Si Auth pide confirm, confírmalo y entra en `/login`.
-4. UI Fase 2.5: sidebar, dashboard, contactos, leads.
-5. Teléfono E.164 (ej. `+51987654321`).
-6. `npm test` y `npm run build`.
+4. Flujo demo: Dashboard (contadores) → Contactos → Oportunidades → Embudo (kanban: arrastrar o selector de etapa).
+5. Detalle: clic en un contacto u oportunidad (Ver) para editar / eliminar / cambiar etapa.
+6. Teléfono E.164 (ej. `+51987654321`).
+7. `npm test` y `npm run build`.
+
+Checklist end-to-end del proyecto: ver docs del agent store `docs/crm-mvp-demo.md` (cuando corras con el proyecto Gestinexo).
 
 ## Migraciones
 
@@ -92,12 +95,14 @@ src/
   proxy.ts              # refresh sesión + guards (Next 16)
   app/
     (auth)/             # login / registro
-    (dashboard)/        # dashboard, contactos, leads
+    (dashboard)/        # dashboard, contactos, leads, embudo + detalles
     api/webhooks/whatsapp/  # reservado: webhook WhatsApp
   components/
   lib/
     auth/               # sesión + membresía activa
     contacts/ leads/    # payloads con tenant scope
+    pipeline/           # etapas cerradas + payloads de etapa
+    crm/                # errores UI en español
     supabase/           # client / server / admin / proxy
     rls/                # helpers + tests de aislamiento
     tenant/             # scope + bootstrap registro
