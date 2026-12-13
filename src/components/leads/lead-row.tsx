@@ -6,6 +6,7 @@ import {
   updateLeadAction,
   type LeadActionState,
 } from "@/app/(dashboard)/leads/actions";
+import { coerceLeadAmount, formatLeadAmount } from "@/lib/leads/amount";
 import type { LeadFormOption } from "./lead-create-form";
 import type { LeadRow as Lead } from "@/types/database";
 
@@ -32,6 +33,7 @@ export function LeadRow({
     deleteLeadAction,
     initial,
   );
+  const amountValue = coerceLeadAmount(lead.amount);
 
   if (!editing) {
     return (
@@ -42,7 +44,7 @@ export function LeadRow({
         <td className="px-4 py-3 text-sm text-gx-muted">{contactName}</td>
         <td className="px-4 py-3 text-sm text-gx-muted">{stageName}</td>
         <td className="px-4 py-3 text-sm text-gx-muted">
-          {lead.amount != null ? lead.amount.toLocaleString("es-PE") : "—"}
+          {formatLeadAmount(lead.amount)}
         </td>
         <td className="px-4 py-3 text-right">
           <div className="flex flex-col items-end gap-1">
@@ -130,11 +132,12 @@ export function LeadRow({
           </select>
           <input
             name="amount"
-            type="number"
-            min="0"
-            step="0.01"
-            defaultValue={lead.amount ?? ""}
+            type="text"
+            inputMode="decimal"
+            placeholder="0.00"
+            defaultValue={amountValue == null ? "" : String(amountValue)}
             className="gx-input py-1.5 text-sm"
+            aria-label="Monto"
           />
           <div className="flex gap-2">
             <button

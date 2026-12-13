@@ -2,6 +2,7 @@ import { LeadCreateForm } from "@/components/leads/lead-create-form";
 import { LeadsPanel } from "@/components/leads/leads-panel";
 import { requireActiveMembership } from "@/lib/auth/membership";
 import { toUserFacingCrmError } from "@/lib/crm/errors";
+import { coerceLeadAmount } from "@/lib/leads/amount";
 import { createClient } from "@/lib/supabase/server";
 import { toTenantFilter } from "@/lib/tenant/scope";
 
@@ -59,7 +60,11 @@ export default async function LeadsPage() {
     Boolean(pipelineId) && contacts.length > 0 && stages.length > 0;
 
   const items = (leadsResult.data ?? []).map((lead) => ({
-    lead,
+    lead: {
+      ...lead,
+      // Normalize PostgREST numeric strings so list/edit always see number | null.
+      amount: coerceLeadAmount(lead.amount),
+    },
     contactName: contactNameById.get(lead.contact_id) ?? lead.contact_id,
     stageName: stageNameById.get(lead.stage_id) ?? lead.stage_id,
     pipelineId: lead.pipeline_id || pipelineId,

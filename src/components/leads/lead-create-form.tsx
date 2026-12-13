@@ -84,9 +84,10 @@ export function LeadCreateForm({
         <span className="font-medium text-gx-ink">Monto (opcional)</span>
         <input
           name="amount"
-          type="number"
-          min="0"
-          step="0.01"
+          type="text"
+          inputMode="decimal"
+          placeholder="0.00"
+          autoComplete="off"
           className="gx-input"
         />
       </label>
