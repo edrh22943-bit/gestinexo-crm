@@ -13,12 +13,34 @@ export type PublicSupabaseEnv = {
   projectRef: string | null;
 };
 
+/** Canonical hosted project for this CRM (single source of truth). */
+export const KNOWN_SUPABASE_PROJECT_REF = "zmjszyfxitcdoxdmvtwh";
+
+export const KNOWN_SUPABASE_URL =
+  `https://${KNOWN_SUPABASE_PROJECT_REF}.supabase.co` as const;
+
 /** Hosted project refs on *.supabase.co are 20 lowercase alphanumeric chars. */
 const HOSTED_REF_RE = /^[a-z0-9]{20}$/;
+
+/**
+ * Typos Dante has hit (and close variants). All are wrong even when length is 20.
+ * Ending letters are usually `vtwh`, not `vthw`.
+ */
+const KNOWN_TYPO_REFS = new Set([
+  "zmjszyfxitcdoxdmvthw", // vthw swap
+  "zmjszyfxcdoxdmvtwh", // missing i in …itcdox…
+  "zmjszyfxitcdoxdmvtwtwh", // vtwtwh
+  "zmjszyfxitcdoxdmvtwth",
+  "zmjszyfxitcdoxdmtwh",
+  "zmjszyfxitcdoxdmvtwhh",
+]);
 
 const PUBLISHABLE_RE = /^sb_publishable_/;
 const SECRET_RE = /^sb_secret_/;
 const LEGACY_JWT_RE = /^eyJ/;
+
+const TIP_ENDING =
+  "Las letras finales del ref suelen ser vtwh (no vthw). Copia el Project URL del dashboard o usa scripts/write-env.ps1 / write-env.sh.";
 
 function requireEnv(name: string, value: string | undefined): string {
   const trimmed = value?.trim();
@@ -41,6 +63,20 @@ function firstDefined(
   throw new Error(`Missing required environment variable: ${names}`);
 }
 
+/** Side-by-side copy: what you have vs the typical expected URL. */
+export function formatSupabaseUrlMismatch(
+  gotRefOrHost: string,
+  reason: string,
+): string {
+  const gotUrl = gotRefOrHost.includes(".")
+    ? `https://${gotRefOrHost.replace(/^https?:\/\//, "").replace(/\/+$/, "")}`
+    : `https://${gotRefOrHost}.supabase.co`;
+  return (
+    `${reason} ` +
+    `Tienes ${gotUrl} / esperado típico ${KNOWN_SUPABASE_URL}. ${TIP_ENDING}`
+  );
+}
+
 export function parseSupabaseProjectRef(url: string): string | null {
   let parsed: URL;
   try {
@@ -54,37 +90,83 @@ export function parseSupabaseProjectRef(url: string): string | null {
   return null;
 }
 
+export function isKnownTypoProjectRef(projectRef: string): boolean {
+  const ref = projectRef.toLowerCase();
+  if (KNOWN_TYPO_REFS.has(ref)) return true;
+  // Heuristic: same length as known but last 4 chars swapped (vthw ↔ vtwh).
+  if (
+    ref.length === KNOWN_SUPABASE_PROJECT_REF.length &&
+    ref.slice(0, -4) === KNOWN_SUPABASE_PROJECT_REF.slice(0, -4) &&
+    ref !== KNOWN_SUPABASE_PROJECT_REF
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function assertSupabaseUrl(url: string): {
   url: string;
   projectRef: string | null;
 } {
   let parsed: URL;
   try {
-    parsed = new URL(url);
+    parsed = new URL(url.trim());
   } catch {
     throw new Error(
-      `Invalid Supabase URL in NEXT_PUBLIC_SUPABASE_URL (must be https://<ref>.supabase.co). Example: https://zmjszyfxitcdoxdmvtwh.supabase.co`,
+      formatSupabaseUrlMismatch(
+        url.trim() || "(vacío)",
+        "Invalid Supabase URL in NEXT_PUBLIC_SUPABASE_URL (must be https://<ref>.supabase.co).",
+      ),
     );
   }
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
     throw new Error(
-      `Invalid Supabase URL in NEXT_PUBLIC_SUPABASE_URL (must be https://<ref>.supabase.co). Example: https://zmjszyfxitcdoxdmvtwh.supabase.co`,
+      formatSupabaseUrlMismatch(
+        parsed.hostname || url,
+        "Invalid Supabase URL in NEXT_PUBLIC_SUPABASE_URL (must be https://<ref>.supabase.co).",
+      ),
     );
   }
 
-  const normalized = url.replace(/\/+$/, "");
+  const normalized = url.trim().replace(/\/+$/, "");
   const host = parsed.hostname.toLowerCase();
   const projectRef = parseSupabaseProjectRef(normalized);
 
   if (host.endsWith(".supabase.co")) {
     if (!projectRef) {
       throw new Error(
-        `Invalid Supabase URL host "${host}". Expected https://<project-ref>.supabase.co (copy Project URL from the dashboard; a typo in the ref causes DNS/fetch failed).`,
+        formatSupabaseUrlMismatch(
+          host,
+          `Invalid Supabase URL host "${host}". Expected https://<project-ref>.supabase.co.`,
+        ),
       );
     }
+
     if (!HOSTED_REF_RE.test(projectRef)) {
       throw new Error(
-        `Suspicious Supabase project ref "${projectRef}" (length ${projectRef.length}). Hosted refs are usually 20 characters. Check for a typo — e.g. missing letters vs the dashboard Project URL (example ref zmjszyfxitcdoxdmvtwh).`,
+        formatSupabaseUrlMismatch(
+          projectRef,
+          `Suspicious Supabase project ref "${projectRef}" (length ${projectRef.length}; hosted refs are usually 20 characters [a-z0-9]).`,
+        ),
+      );
+    }
+
+    if (isKnownTypoProjectRef(projectRef)) {
+      throw new Error(
+        formatSupabaseUrlMismatch(
+          projectRef,
+          `Typo known in Supabase project ref "${projectRef}".`,
+        ),
+      );
+    }
+
+    // Canonical project for this CRM — catch any other 20-char typo with clear guidance.
+    if (projectRef !== KNOWN_SUPABASE_PROJECT_REF) {
+      throw new Error(
+        formatSupabaseUrlMismatch(
+          projectRef,
+          `NEXT_PUBLIC_SUPABASE_URL ref "${projectRef}" does not match KNOWN_SUPABASE_PROJECT_REF="${KNOWN_SUPABASE_PROJECT_REF}".`,
+        ),
       );
     }
   }
@@ -92,7 +174,10 @@ export function assertSupabaseUrl(url: string): {
   const expectedRef = process.env.SUPABASE_PROJECT_REF?.trim().toLowerCase();
   if (expectedRef && projectRef && expectedRef !== projectRef) {
     throw new Error(
-      `NEXT_PUBLIC_SUPABASE_URL ref "${projectRef}" does not match SUPABASE_PROJECT_REF="${expectedRef}". Fix the URL (common typo) or the expected ref.`,
+      formatSupabaseUrlMismatch(
+        projectRef,
+        `NEXT_PUBLIC_SUPABASE_URL ref "${projectRef}" does not match SUPABASE_PROJECT_REF="${expectedRef}".`,
+      ),
     );
   }
 
