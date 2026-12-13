@@ -12,6 +12,15 @@ export type LeadActionState = {
   success?: string;
 };
 
+/** FormData may omit amount or send whitespace; keep raw string for parseAmount. */
+function readFormAmount(formData: FormData): string {
+  const raw = formData.get("amount");
+  if (raw == null || typeof raw !== "string") {
+    return "";
+  }
+  return raw.trim();
+}
+
 export async function createLeadAction(
   _prev: LeadActionState,
   formData: FormData,
@@ -22,7 +31,7 @@ export async function createLeadAction(
     contactId: String(formData.get("contactId") ?? ""),
     pipelineId: String(formData.get("pipelineId") ?? ""),
     stageId: String(formData.get("stageId") ?? ""),
-    amount: String(formData.get("amount") ?? ""),
+    amount: readFormAmount(formData),
   });
   if (!built.ok) {
     return { error: built.error };
@@ -54,7 +63,7 @@ export async function updateLeadAction(
     contactId: String(formData.get("contactId") ?? ""),
     pipelineId: String(formData.get("pipelineId") ?? ""),
     stageId: String(formData.get("stageId") ?? ""),
-    amount: String(formData.get("amount") ?? ""),
+    amount: readFormAmount(formData),
   });
   if (!built.ok) {
     return { error: built.error };

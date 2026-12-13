@@ -68,7 +68,8 @@ export type LeadRow = {
   pipeline_id: string;
   stage_id: string;
   title: string;
-  amount: number | null;
+  /** Decimal currency units. PostgREST may return numeric as string. */
+  amount: number | string | null;
   created_at: string;
   updated_at: string;
 };

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { formatLeadAmount } from "@/lib/leads/amount";
 import type { LeadRow as Lead } from "@/types/database";
 import type { LeadFormOption } from "./lead-create-form";
 import { LeadRow } from "./lead-row";
@@ -30,11 +31,12 @@ export function LeadsPanel({
     const q = query.trim().toLowerCase();
     if (!q) return items;
     return items.filter(({ lead, contactName, stageName }) => {
+      const amountLabel = formatLeadAmount(lead.amount);
       const haystack = [
         lead.title,
         contactName,
         stageName,
-        lead.amount != null ? String(lead.amount) : "",
+        amountLabel === "—" ? "" : amountLabel,
       ]
         .join(" ")
         .toLowerCase();

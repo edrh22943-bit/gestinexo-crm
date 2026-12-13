@@ -1,3 +1,4 @@
+import { parseAmount } from "@/lib/leads/amount";
 import { assertTenantScope, type TenantScope } from "@/lib/tenant/scope";
 
 export type LeadWriteInput = {
@@ -25,19 +26,6 @@ export type LeadUpdatePayload = {
   stage_id: string;
   amount: number | null;
 };
-
-function parseAmount(
-  value: string | number | null | undefined,
-): { ok: true; amount: number | null } | { ok: false; error: string } {
-  if (value === null || value === undefined || value === "") {
-    return { ok: true, amount: null };
-  }
-  const n = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(n) || n < 0) {
-    return { ok: false, error: "El monto debe ser un número ≥ 0" };
-  }
-  return { ok: true, amount: Math.round(n * 100) / 100 };
-}
 
 /**
  * Builds a lead insert using tenant ids from membership only.
