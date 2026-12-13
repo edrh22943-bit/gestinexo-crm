@@ -24,9 +24,17 @@ Windows (PowerShell) — escribe `.env.local` **línea a línea** (evita `Set-Co
 powershell -ExecutionPolicy Bypass -File .\scripts\write-env.ps1
 ```
 
+Linux/macOS:
+
+```bash
+chmod +x ./scripts/write-env.sh && ./scripts/write-env.sh
+```
+
+Si dejas la URL en blanco, el script escribe exactamente `https://zmjszyfxitcdoxdmvtwh.supabase.co`. Rechaza typos conocidos (`…vthw`, sin `i` en `cdox`, etc.).
+
 ## Variables de entorno
 
-Copia `.env.example` → `.env.local`, o usa `scripts/write-env.ps1`.
+Copia `.env.example` → `.env.local`, o usa `scripts/write-env.ps1` / `write-env.sh`.
 Nunca expongas secret/`service_role` al cliente. El bootstrap de registro las necesita en el servidor.
 
 | Variable | Dónde | Uso |
@@ -36,7 +44,7 @@ Nunca expongas secret/`service_role` al cliente. El bootstrap de registro las ne
 | `SUPABASE_SERVICE_ROLE_KEY` | secret `sb_secret_…` o service_role JWT | Solo server: bootstrap |
 
 Aliases opcionales (mismo valor): `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`.
-Opcional: `SUPABASE_PROJECT_REF=zmjszyfxitcdoxdmvtwh` para atrapar typos de URL.
+La app valida el ref contra `KNOWN_SUPABASE_PROJECT_REF` (`zmjszyfxitcdoxdmvtwh`) en `src/lib/supabase/env.ts`. Opcional en `.env.local`: `SUPABASE_PROJECT_REF=zmjszyfxitcdoxdmvtwh`.
 
 `@supabase/supabase-js` ≥ 2.110 envía `sb_publishable_` / `sb_secret_` en el header `apikey` (no como Bearer JWT). Este repo usa **2.120+**.
 
@@ -44,12 +52,12 @@ Tras editar `.env.local`, reinicia `npm run dev` (Next no recarga env al vuelo).
 
 ### Si `/register` falla al conectar
 
-1. Confirma `.env.local` con las 3 variables (en Windows: `write-env.ps1`, no `Set-Content` con listas/comas).
-2. URL `https://<ref>.supabase.co` — el ref hosted suele tener **20** caracteres. Ejemplo placeholder: `https://zmjszyfxitcdoxdmvtwh.supabase.co`. Un typo (p.ej. falta una `i`) → DNS / `fetch failed`.
+1. Regenera `.env.local` con `write-env.ps1` / `write-env.sh` (no `Set-Content` con listas/comas).
+2. URL exacta: `https://zmjszyfxitcdoxdmvtwh.supabase.co` (ref **20** chars). Typos frecuentes: `…vthw` (debe ser `vtwh`), falta una `i` en `…itcdox…`. El mensaje de config muestra *tienes X / esperado típico Y*.
 3. Dashboard: proyecto **Active**; Auth URL Site `http://localhost:3000` + Redirect `http://localhost:3000/**`.
 4. Email provider ON. Confirm email ON → confirma correo antes de `/login`.
 5. Migraciones: schema Fase 1 + `bootstrap_new_tenant` (RPC).
-6. Abre la Project URL en el navegador — debe resolver DNS.
+6. Abre la Project URL en el navegador — debe resolver DNS (la app no bloquea por DNS lookup).
 
 Si Auth crea users pero el form falla: **Bootstrap** (service/secret key + RPC). Usa **email nuevo** si reintentaste mucho.
 

@@ -53,9 +53,9 @@ export function formatRegisterError(
     return `${prefix}: falta la variable ${missing[1]} en .env.local. Cópiala desde .env.example (service role solo en servidor) y reinicia npm run dev.`;
   }
 
-  // Hard config only (ref length / expected-ref mismatch). Never paint DNS lookup as Configuración.
+  // Hard config only (ref length / typo / known-ref mismatch). Never paint DNS lookup as Configuración.
   if (
-    /Suspicious Supabase project ref|does not match SUPABASE_PROJECT_REF/i.test(
+    /Suspicious Supabase project ref|Typo known|KNOWN_SUPABASE_PROJECT_REF|does not match SUPABASE_PROJECT_REF|esperado típico|vtwh \(no vthw\)/i.test(
       raw,
     )
   ) {

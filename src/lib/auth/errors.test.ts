@@ -19,11 +19,23 @@ describe("toUserFacingAuthError / formatRegisterError", () => {
     const msg = formatRegisterError(
       "env",
       new Error(
-        'Suspicious Supabase project ref "zmjszyfxcdoxdmvtwh" (length 19). Hosted refs are usually 20 characters.',
+        'Suspicious Supabase project ref "zmjszyfxcdoxdmvtwh" (length 19). Hosted refs are usually 20 characters. Tienes https://zmjszyfxcdoxdmvtwh.supabase.co / esperado típico https://zmjszyfxitcdoxdmvtwh.supabase.co. Las letras finales del ref suelen ser vtwh (no vthw).',
       ),
     );
     expect(msg).toMatch(/^Configuración:/);
     expect(msg).toMatch(/Suspicious Supabase project ref/);
+    expect(msg).toMatch(/esperado típico/);
+  });
+
+  it("surfaces 20-char ending-swap typo as Configuración", () => {
+    const msg = formatRegisterError(
+      "env",
+      new Error(
+        'Typo known in Supabase project ref "zmjszyfxitcdoxdmvthw". Tienes https://zmjszyfxitcdoxdmvthw.supabase.co / esperado típico https://zmjszyfxitcdoxdmvtwh.supabase.co. Las letras finales del ref suelen ser vtwh (no vthw).',
+      ),
+    );
+    expect(msg).toMatch(/^Configuración:/);
+    expect(msg).toMatch(/vtwh \(no vthw\)/);
   });
 
   it("maps real Auth ENOTFOUND/network to Auth guidance (not hard DNS block)", () => {
