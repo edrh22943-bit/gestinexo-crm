@@ -16,6 +16,10 @@ export function ContactRow({ contact }: { contact: Contact }) {
     updateContactAction,
     initial,
   );
+  const [deleteState, deleteFormAction, deletePending] = useActionState(
+    deleteContactAction,
+    initial,
+  );
 
   if (!editing) {
     return (
@@ -30,20 +34,47 @@ export function ContactRow({ contact }: { contact: Contact }) {
           {contact.email ?? "—"}
         </td>
         <td className="px-4 py-3 text-right">
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setEditing(true)}
-              className="gx-btn-secondary px-2.5 py-1 text-xs"
-            >
-              Editar
-            </button>
-            <form action={deleteContactAction}>
-              <input type="hidden" name="id" value={contact.id} />
-              <button type="submit" className="gx-btn-danger">
-                Eliminar
+          <div className="flex flex-col items-end gap-1">
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setEditing(true)}
+                className="gx-btn-secondary px-2.5 py-1 text-xs"
+              >
+                Editar
               </button>
-            </form>
+              <form
+                action={deleteFormAction}
+                onSubmit={(e) => {
+                  if (
+                    !window.confirm(
+                      `¿Eliminar el contacto «${contact.name}»? Esta acción no se puede deshacer.`,
+                    )
+                  ) {
+                    e.preventDefault();
+                  }
+                }}
+              >
+                <input type="hidden" name="id" value={contact.id} />
+                <button
+                  type="submit"
+                  disabled={deletePending}
+                  className="gx-btn-danger"
+                >
+                  {deletePending ? "…" : "Eliminar"}
+                </button>
+              </form>
+            </div>
+            {deleteState.error ? (
+              <p className="max-w-xs text-left text-xs text-gx-danger" role="alert">
+                {deleteState.error}
+              </p>
+            ) : null}
+            {deleteState.success ? (
+              <p className="text-xs text-gx-brand-deep" role="status">
+                {deleteState.success}
+              </p>
+            ) : null}
           </div>
         </td>
       </tr>
@@ -90,10 +121,12 @@ export function ContactRow({ contact }: { contact: Contact }) {
             </button>
           </div>
           {state.error ? (
-            <p className="sm:col-span-4 text-sm text-gx-danger">{state.error}</p>
+            <p className="sm:col-span-4 text-sm text-gx-danger" role="alert">
+              {state.error}
+            </p>
           ) : null}
           {state.success ? (
-            <p className="sm:col-span-4 text-sm text-gx-brand-deep">
+            <p className="sm:col-span-4 text-sm text-gx-brand-deep" role="status">
               {state.success}
             </p>
           ) : null}

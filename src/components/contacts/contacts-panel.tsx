@@ -61,13 +61,26 @@ export function ContactsPanel({ contacts }: { contacts: Contact[] }) {
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                  <td
-                    colSpan={4}
-                    className="px-4 py-10 text-center text-sm text-gx-muted"
-                  >
-                    {contacts.length === 0
-                      ? "No hay contactos todavía."
-                      : "Ningún contacto coincide con la búsqueda."}
+                  <td colSpan={4} className="px-4 py-10 text-center">
+                    {contacts.length === 0 ? (
+                      <div className="mx-auto flex max-w-sm flex-col items-center gap-3">
+                        <p className="text-sm text-gx-muted">
+                          No hay contactos todavía. Crea el primero para poder
+                          vincular oportunidades.
+                        </p>
+                        <button
+                          type="button"
+                          className="gx-btn-primary"
+                          onClick={() => setCreateOpen(true)}
+                        >
+                          Crear primer contacto
+                        </button>
+                      </div>
+                    ) : (
+                      <p className="text-sm text-gx-muted">
+                        Ningún contacto coincide con la búsqueda.
+                      </p>
+                    )}
                   </td>
                 </tr>
               ) : (
