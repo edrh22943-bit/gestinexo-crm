@@ -6,25 +6,42 @@ import {
   isClosedStageName,
   isOpenStageName,
 } from "./stages";
+import { YAPE_DEFAULT_STAGE_NAMES } from "./yape-stages";
 
 describe("isClosedStageName", () => {
-  it("treats Ganado/Perdido as closed (case-insensitive)", () => {
+  it("treats Entregado/Ganado/Perdido as closed (case-insensitive)", () => {
+    expect(isClosedStageName("Entregado")).toBe(true);
     expect(isClosedStageName("Ganado")).toBe(true);
     expect(isClosedStageName("perdido")).toBe(true);
-    expect(isClosedStageName("  GANADO ")).toBe(true);
+    expect(isClosedStageName("  ENTREGADO ")).toBe(true);
   });
 
-  it("treats pipeline seed open stages as open", () => {
-    expect(isOpenStageName("Nuevo")).toBe(true);
-    expect(isOpenStageName("Contactado")).toBe(true);
-    expect(isOpenStageName("Negociación")).toBe(true);
+  it("treats Yape open stages as open", () => {
+    expect(isOpenStageName("Lead")).toBe(true);
+    expect(isOpenStageName("Adelanto pendiente")).toBe(true);
+    expect(isOpenStageName("Adelanto OK")).toBe(true);
+    expect(isOpenStageName("Enviado Shalom")).toBe(true);
+    expect(isOpenStageName("Saldo pendiente")).toBe(true);
+  });
+});
+
+describe("YAPE_DEFAULT_STAGE_NAMES", () => {
+  it("matches the WhatsApp/Yape funnel order", () => {
+    expect([...YAPE_DEFAULT_STAGE_NAMES]).toEqual([
+      "Lead",
+      "Adelanto pendiente",
+      "Adelanto OK",
+      "Enviado Shalom",
+      "Saldo pendiente",
+      "Entregado",
+    ]);
   });
 });
 
 describe("computePipelineMetrics", () => {
   const stages = [
-    { id: "s1", name: "Nuevo" },
-    { id: "s2", name: "Ganado" },
+    { id: "s1", name: "Lead" },
+    { id: "s2", name: "Entregado" },
     { id: "s3", name: "Perdido" },
   ];
 

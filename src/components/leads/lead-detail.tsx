@@ -9,7 +9,12 @@ import {
   type LeadActionState,
 } from "@/app/(dashboard)/leads/actions";
 import { coerceLeadAmount, formatLeadAmount } from "@/lib/leads/amount";
+import {
+  computeBalanceDue,
+  formatPaymentStatus,
+} from "@/lib/leads/payment";
 import type { LeadFormOption } from "./lead-create-form";
+import { LeadPaymentFields } from "./lead-payment-fields";
 import type { LeadRow as Lead } from "@/types/database";
 
 const initial: LeadActionState = {};
@@ -40,6 +45,8 @@ export function LeadDetail({
     initial,
   );
   const amountValue = coerceLeadAmount(lead.amount);
+  const depositValue = coerceLeadAmount(lead.deposit_amount);
+  const balance = computeBalanceDue(lead.amount, lead.deposit_amount);
 
   return (
     <div className="flex flex-col gap-6">
@@ -85,10 +92,77 @@ export function LeadDetail({
               </div>
               <div>
                 <dt className="text-xs font-medium uppercase tracking-wide text-gx-muted">
-                  Monto
+                  Monto total
                 </dt>
                 <dd className="mt-1 text-sm font-semibold text-gx-ink">
                   {formatLeadAmount(lead.amount)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-gx-muted">
+                  Adelanto
+                </dt>
+                <dd className="mt-1 text-sm font-semibold text-gx-ink">
+                  {formatLeadAmount(lead.deposit_amount)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-gx-muted">
+                  Saldo pendiente
+                </dt>
+                <dd className="mt-1 text-sm font-semibold text-gx-ink">
+                  {balance == null ? "—" : formatLeadAmount(balance)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-gx-muted">
+                  Estado de pago
+                </dt>
+                <dd className="mt-1 text-sm text-gx-ink">
+                  {formatPaymentStatus(lead.payment_status)}
+                </dd>
+              </div>
+              <div className="sm:col-span-2">
+                <dt className="text-xs font-medium uppercase tracking-wide text-gx-muted">
+                  Pantallazo adelanto
+                </dt>
+                <dd className="mt-1 break-all text-sm text-gx-ink">
+                  {lead.payment_proof_url ? (
+                    <a
+                      href={lead.payment_proof_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-medium text-gx-brand-deep hover:underline"
+                    >
+                      {lead.payment_proof_url}
+                    </a>
+                  ) : (
+                    "—"
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-gx-muted">
+                  Guía Shalom
+                </dt>
+                <dd className="mt-1 text-sm text-gx-ink">
+                  {lead.shalom_guide || "—"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-gx-muted">
+                  Clave Shalom
+                </dt>
+                <dd className="mt-1 text-sm text-gx-ink">
+                  {lead.shalom_key || "—"}
+                </dd>
+              </div>
+              <div className="sm:col-span-2">
+                <dt className="text-xs font-medium uppercase tracking-wide text-gx-muted">
+                  Tracking Shalom
+                </dt>
+                <dd className="mt-1 text-sm text-gx-ink">
+                  {lead.shalom_tracking || "—"}
                 </dd>
               </div>
             </dl>
@@ -212,17 +286,17 @@ export function LeadDetail({
                 ))}
               </select>
             </label>
-            <label className="flex flex-col gap-1.5 text-sm">
-              <span className="font-medium text-gx-ink">Monto</span>
-              <input
-                name="amount"
-                type="text"
-                inputMode="decimal"
-                placeholder="0.00"
-                defaultValue={amountValue == null ? "" : String(amountValue)}
-                className="gx-input"
-              />
-            </label>
+            <LeadPaymentFields
+              defaults={{
+                amount: amountValue,
+                depositAmount: depositValue,
+                paymentStatus: lead.payment_status,
+                paymentProofUrl: lead.payment_proof_url,
+                shalomGuide: lead.shalom_guide,
+                shalomKey: lead.shalom_key,
+                shalomTracking: lead.shalom_tracking,
+              }}
+            />
             {state.error ? (
               <p className="text-sm text-gx-danger sm:col-span-2" role="alert">
                 {state.error}

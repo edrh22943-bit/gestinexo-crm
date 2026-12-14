@@ -8,7 +8,12 @@ import {
   type LeadActionState,
 } from "@/app/(dashboard)/leads/actions";
 import { coerceLeadAmount, formatLeadAmount } from "@/lib/leads/amount";
+import {
+  computeBalanceDue,
+  formatPaymentStatus,
+} from "@/lib/leads/payment";
 import type { LeadFormOption } from "./lead-create-form";
+import { LeadPaymentFields } from "./lead-payment-fields";
 import type { LeadRow as Lead } from "@/types/database";
 
 const initial: LeadActionState = {};
@@ -35,6 +40,8 @@ export function LeadRow({
     initial,
   );
   const amountValue = coerceLeadAmount(lead.amount);
+  const depositValue = coerceLeadAmount(lead.deposit_amount);
+  const balance = computeBalanceDue(lead.amount, lead.deposit_amount);
 
   if (!editing) {
     return (
@@ -50,7 +57,16 @@ export function LeadRow({
         <td className="px-4 py-3 text-sm text-gx-muted">{contactName}</td>
         <td className="px-4 py-3 text-sm text-gx-muted">{stageName}</td>
         <td className="px-4 py-3 text-sm text-gx-muted">
-          {formatLeadAmount(lead.amount)}
+          <div className="flex flex-col gap-0.5">
+            <span>{formatLeadAmount(lead.amount)}</span>
+            <span className="text-xs text-gx-muted">
+              Adelanto {formatLeadAmount(lead.deposit_amount)}
+              {balance != null ? ` · Saldo ${formatLeadAmount(balance)}` : ""}
+            </span>
+          </div>
+        </td>
+        <td className="px-4 py-3 text-sm text-gx-muted">
+          {formatPaymentStatus(lead.payment_status)}
         </td>
         <td className="px-4 py-3 text-right">
           <div className="flex flex-col items-end gap-1">
@@ -108,50 +124,62 @@ export function LeadRow({
 
   return (
     <tr className="border-t border-gx-line bg-gx-brand-soft/40">
-      <td colSpan={5} className="px-4 py-3">
-        <form action={formAction} className="grid gap-2 sm:grid-cols-5">
+      <td colSpan={6} className="px-4 py-3">
+        <form action={formAction} className="grid gap-2 sm:grid-cols-2">
           <input type="hidden" name="id" value={lead.id} />
           <input type="hidden" name="pipelineId" value={pipelineId} />
-          <input
-            name="title"
-            defaultValue={lead.title}
-            required
-            className="gx-input py-1.5 text-sm"
+          <label className="flex flex-col gap-1 text-sm sm:col-span-2">
+            <span className="font-medium text-gx-ink">Título</span>
+            <input
+              name="title"
+              defaultValue={lead.title}
+              required
+              className="gx-input py-1.5 text-sm"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium text-gx-ink">Contacto</span>
+            <select
+              name="contactId"
+              defaultValue={lead.contact_id}
+              required
+              className="gx-input py-1.5 text-sm"
+            >
+              {contacts.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium text-gx-ink">Etapa</span>
+            <select
+              name="stageId"
+              defaultValue={lead.stage_id}
+              required
+              className="gx-input py-1.5 text-sm"
+            >
+              {stages.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <LeadPaymentFields
+            compact
+            defaults={{
+              amount: amountValue,
+              depositAmount: depositValue,
+              paymentStatus: lead.payment_status,
+              paymentProofUrl: lead.payment_proof_url,
+              shalomGuide: lead.shalom_guide,
+              shalomKey: lead.shalom_key,
+              shalomTracking: lead.shalom_tracking,
+            }}
           />
-          <select
-            name="contactId"
-            defaultValue={lead.contact_id}
-            required
-            className="gx-input py-1.5 text-sm"
-          >
-            {contacts.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
-              </option>
-            ))}
-          </select>
-          <select
-            name="stageId"
-            defaultValue={lead.stage_id}
-            required
-            className="gx-input py-1.5 text-sm"
-          >
-            {stages.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-          <input
-            name="amount"
-            type="text"
-            inputMode="decimal"
-            placeholder="0.00"
-            defaultValue={amountValue == null ? "" : String(amountValue)}
-            className="gx-input py-1.5 text-sm"
-            aria-label="Monto"
-          />
-          <div className="flex gap-2">
+          <div className="flex gap-2 sm:col-span-2">
             <button
               type="submit"
               disabled={pending}
@@ -168,12 +196,12 @@ export function LeadRow({
             </button>
           </div>
           {state.error ? (
-            <p className="sm:col-span-5 text-sm text-gx-danger" role="alert">
+            <p className="sm:col-span-2 text-sm text-gx-danger" role="alert">
               {state.error}
             </p>
           ) : null}
           {state.success ? (
-            <p className="sm:col-span-5 text-sm text-gx-brand-deep" role="status">
+            <p className="sm:col-span-2 text-sm text-gx-brand-deep" role="status">
               {state.success}
             </p>
           ) : null}

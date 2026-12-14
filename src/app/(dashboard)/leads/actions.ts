@@ -14,12 +14,28 @@ export type LeadActionState = {
 };
 
 /** FormData may omit amount or send whitespace; keep raw string for parseAmount. */
-function readFormAmount(formData: FormData): string {
-  const raw = formData.get("amount");
+function readFormText(formData: FormData, key: string): string {
+  const raw = formData.get(key);
   if (raw == null || typeof raw !== "string") {
     return "";
   }
   return raw.trim();
+}
+
+function leadWriteFromForm(formData: FormData) {
+  return {
+    title: String(formData.get("title") ?? ""),
+    contactId: String(formData.get("contactId") ?? ""),
+    pipelineId: String(formData.get("pipelineId") ?? ""),
+    stageId: String(formData.get("stageId") ?? ""),
+    amount: readFormText(formData, "amount"),
+    depositAmount: readFormText(formData, "depositAmount"),
+    paymentStatus: readFormText(formData, "paymentStatus"),
+    paymentProofUrl: readFormText(formData, "paymentProofUrl"),
+    shalomGuide: readFormText(formData, "shalomGuide"),
+    shalomKey: readFormText(formData, "shalomKey"),
+    shalomTracking: readFormText(formData, "shalomTracking"),
+  };
 }
 
 function revalidateCrmPaths(leadId?: string, contactId?: string) {
@@ -40,14 +56,8 @@ export async function createLeadAction(
   formData: FormData,
 ): Promise<LeadActionState> {
   const membership = await requireActiveMembership();
-  const contactId = String(formData.get("contactId") ?? "");
-  const built = buildLeadInsert(membership, {
-    title: String(formData.get("title") ?? ""),
-    contactId,
-    pipelineId: String(formData.get("pipelineId") ?? ""),
-    stageId: String(formData.get("stageId") ?? ""),
-    amount: readFormAmount(formData),
-  });
+  const input = leadWriteFromForm(formData);
+  const built = buildLeadInsert(membership, input);
   if (!built.ok) {
     return { error: built.error };
   }
@@ -58,7 +68,7 @@ export async function createLeadAction(
     return { error: toUserFacingCrmError(error, "lead") };
   }
 
-  revalidateCrmPaths(undefined, contactId || undefined);
+  revalidateCrmPaths(undefined, input.contactId || undefined);
   return { success: "Oportunidad creada" };
 }
 
@@ -72,14 +82,8 @@ export async function updateLeadAction(
     return { error: "Oportunidad no válida" };
   }
 
-  const contactId = String(formData.get("contactId") ?? "");
-  const built = buildLeadUpdate({
-    title: String(formData.get("title") ?? ""),
-    contactId,
-    pipelineId: String(formData.get("pipelineId") ?? ""),
-    stageId: String(formData.get("stageId") ?? ""),
-    amount: readFormAmount(formData),
-  });
+  const input = leadWriteFromForm(formData);
+  const built = buildLeadUpdate(input);
   if (!built.ok) {
     return { error: built.error };
   }
@@ -101,7 +105,7 @@ export async function updateLeadAction(
     return { error: "Oportunidad no encontrada o sin permiso" };
   }
 
-  revalidateCrmPaths(id, contactId || undefined);
+  revalidateCrmPaths(id, input.contactId || undefined);
   return { success: "Oportunidad actualizada" };
 }
 

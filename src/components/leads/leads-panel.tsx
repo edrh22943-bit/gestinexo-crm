@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { formatLeadAmount } from "@/lib/leads/amount";
+import { formatPaymentStatus } from "@/lib/leads/payment";
 import type { LeadRow as Lead } from "@/types/database";
 import type { LeadFormOption } from "./lead-create-form";
 import { LeadRow } from "./lead-row";
@@ -32,11 +33,13 @@ export function LeadsPanel({
     if (!q) return items;
     return items.filter(({ lead, contactName, stageName }) => {
       const amountLabel = formatLeadAmount(lead.amount);
+      const paymentLabel = formatPaymentStatus(lead.payment_status);
       const haystack = [
         lead.title,
         contactName,
         stageName,
         amountLabel === "—" ? "" : amountLabel,
+        paymentLabel === "—" ? "" : paymentLabel,
       ]
         .join(" ")
         .toLowerCase();
@@ -67,13 +70,14 @@ export function LeadsPanel({
                 <th className="px-4 py-3 font-semibold">Contacto</th>
                 <th className="px-4 py-3 font-semibold">Etapa</th>
                 <th className="px-4 py-3 font-semibold">Monto</th>
+                <th className="px-4 py-3 font-semibold">Pago</th>
                 <th className="px-4 py-3 font-semibold text-right">Acciones</th>
               </tr>
             </thead>
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-10 text-center">
+                  <td colSpan={6} className="px-4 py-10 text-center">
                     {items.length === 0 ? (
                       <div className="mx-auto flex max-w-sm flex-col items-center gap-2">
                         <p className="text-sm text-gx-muted">

@@ -6,6 +6,7 @@ import {
   createLeadAction,
   type LeadActionState,
 } from "@/app/(dashboard)/leads/actions";
+import { LeadPaymentFields } from "./lead-payment-fields";
 
 const initial: LeadActionState = {};
 
@@ -80,17 +81,7 @@ export function LeadCreateForm({
           ))}
         </select>
       </label>
-      <label className="flex flex-col gap-1.5 text-sm">
-        <span className="font-medium text-gx-ink">Monto (opcional)</span>
-        <input
-          name="amount"
-          type="text"
-          inputMode="decimal"
-          placeholder="0.00"
-          autoComplete="off"
-          className="gx-input"
-        />
-      </label>
+      <LeadPaymentFields />
       {state.error ? (
         <p className="sm:col-span-2 text-sm text-gx-danger" role="alert">
           {state.error}

@@ -7,6 +7,7 @@ import {
   type LeadActionState,
 } from "@/app/(dashboard)/leads/actions";
 import {
+  applyYapeTemplateAction,
   createStageAction,
   updateStageAction,
   type StageActionState,
@@ -16,6 +17,7 @@ import {
   formatLeadAmount,
   formatMoneyPEN,
 } from "@/lib/leads/amount";
+import { formatPaymentStatus } from "@/lib/leads/payment";
 import { isClosedStageName } from "@/lib/pipeline/stages";
 import type { LeadRow as Lead, PipelineStageRow } from "@/types/database";
 
@@ -66,6 +68,10 @@ export function PipelineBoard({
 
   const [createState, createAction, createPending] = useActionState(
     createStageAction,
+    stageInitial,
+  );
+  const [yapeState, yapeAction, yapePending] = useActionState(
+    applyYapeTemplateAction,
     stageInitial,
   );
 
@@ -194,6 +200,35 @@ export function PipelineBoard({
           </h3>
           <RenameStageForm stages={stages} />
         </div>
+
+        <form action={yapeAction} className="grid gap-2 sm:col-span-2">
+          <h3 className="font-display text-base font-semibold text-gx-ink">
+            Plantilla Yape (WhatsApp)
+          </h3>
+          <p className="text-sm text-gx-muted">
+            Asegura las etapas: Lead → Adelanto pendiente → Adelanto OK →
+            Enviado Shalom → Saldo pendiente → Entregado. No borra etapas
+            extra (p. ej. Perdido).
+          </p>
+          <input type="hidden" name="pipelineId" value={pipelineId} />
+          {yapeState.error ? (
+            <p className="text-sm text-gx-danger" role="alert">
+              {yapeState.error}
+            </p>
+          ) : null}
+          {yapeState.success ? (
+            <p className="text-sm text-gx-brand-deep" role="status">
+              {yapeState.success}
+            </p>
+          ) : null}
+          <button
+            type="submit"
+            disabled={yapePending}
+            className="gx-btn-secondary w-fit"
+          >
+            {yapePending ? "Aplicando…" : "Aplicar plantilla Yape"}
+          </button>
+        </form>
       </div>
     </div>
   );
@@ -305,6 +340,9 @@ function KanbanCard({
       <p className="mt-1 truncate text-xs text-gx-muted">{item.contactName}</p>
       <p className="mt-1 text-sm font-semibold text-gx-ink">
         {formatLeadAmount(item.lead.amount)}
+      </p>
+      <p className="mt-0.5 text-xs text-gx-muted">
+        {formatPaymentStatus(item.lead.payment_status)}
       </p>
       <label className="mt-2 flex flex-col gap-1 text-xs">
         <span className="font-medium text-gx-muted">Mover a</span>

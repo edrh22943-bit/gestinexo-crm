@@ -3,6 +3,7 @@ import { LeadDetail } from "@/components/leads/lead-detail";
 import { requireActiveMembership } from "@/lib/auth/membership";
 import { toUserFacingCrmError } from "@/lib/crm/errors";
 import { coerceLeadAmount } from "@/lib/leads/amount";
+import { isPaymentStatus } from "@/lib/leads/payment";
 import { createClient } from "@/lib/supabase/server";
 import { toTenantFilter } from "@/lib/tenant/scope";
 
@@ -58,6 +59,10 @@ export default async function LeadDetailPage({
   const lead = {
     ...leadResult.data,
     amount: coerceLeadAmount(leadResult.data.amount),
+    deposit_amount: coerceLeadAmount(leadResult.data.deposit_amount),
+    payment_status: isPaymentStatus(leadResult.data.payment_status)
+      ? leadResult.data.payment_status
+      : leadResult.data.payment_status ?? "pendiente_adelanto",
   };
 
   const stages = (stagesResult.data ?? [])

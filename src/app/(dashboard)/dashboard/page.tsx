@@ -102,7 +102,7 @@ export default async function DashboardPage() {
             {metrics.openLeadCount}
           </p>
           <p className="relative mt-2 text-xs text-gx-muted">
-            {metrics.totalLeadCount} en total (excluye Ganado/Perdido)
+            {metrics.totalLeadCount} en total (excluye Entregado/Ganado/Perdido)
           </p>
           <p className="relative mt-2 text-sm font-medium text-gx-brand-deep">
             Ver oportunidades →
