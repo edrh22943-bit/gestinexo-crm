@@ -4,10 +4,50 @@ import { requireActiveMembership } from "@/lib/auth/membership";
 import { toUserFacingCrmError } from "@/lib/crm/errors";
 import { coerceLeadAmount } from "@/lib/leads/amount";
 import { isPaymentStatus } from "@/lib/leads/payment";
+import { isShalomJobStatus } from "@/lib/shalom/payload";
 import { createClient } from "@/lib/supabase/server";
 import { toTenantFilter } from "@/lib/tenant/scope";
+import type { ShalomBrowserJobRow, ShalomJobType } from "@/types/database";
 
 export const instant = false;
+
+function normalizeShalomJob(
+  row: Record<string, unknown> | null | undefined,
+): ShalomBrowserJobRow | null {
+  if (!row || typeof row.id !== "string") return null;
+  const status = isShalomJobStatus(row.status) ? row.status : "PENDING";
+  const jobType =
+    row.job_type === "TRACK_SHIPMENT" || row.job_type === "CREATE_SHIPMENT"
+      ? (row.job_type as ShalomJobType)
+      : "CREATE_SHIPMENT";
+  return {
+    id: row.id,
+    organization_id:
+      typeof row.organization_id === "string" ? row.organization_id : null,
+    business_id:
+      typeof row.business_id === "string" ? row.business_id : null,
+    lead_id: typeof row.lead_id === "string" ? row.lead_id : null,
+    job_type: jobType,
+    status,
+    payload:
+      row.payload && typeof row.payload === "object"
+        ? (row.payload as Record<string, unknown>)
+        : {},
+    result:
+      row.result && typeof row.result === "object"
+        ? (row.result as Record<string, unknown>)
+        : {},
+    error: typeof row.error === "string" ? row.error : null,
+    worker_id: typeof row.worker_id === "string" ? row.worker_id : null,
+    claimed_at: typeof row.claimed_at === "string" ? row.claimed_at : null,
+    completed_at:
+      typeof row.completed_at === "string" ? row.completed_at : null,
+    created_at:
+      typeof row.created_at === "string" ? row.created_at : new Date(0).toISOString(),
+    updated_at:
+      typeof row.updated_at === "string" ? row.updated_at : new Date(0).toISOString(),
+  };
+}
 
 export default async function LeadDetailPage({
   params,
@@ -19,27 +59,37 @@ export default async function LeadDetailPage({
   const filter = toTenantFilter(membership);
   const supabase = await createClient();
 
-  const [leadResult, contactsResult, stagesResult] = await Promise.all([
-    supabase
-      .from("leads")
-      .select("*")
-      .eq("id", id)
-      .eq("organization_id", filter.organization_id)
-      .eq("business_id", filter.business_id)
-      .maybeSingle(),
-    supabase
-      .from("contacts")
-      .select("id, name")
-      .eq("organization_id", filter.organization_id)
-      .eq("business_id", filter.business_id)
-      .order("name", { ascending: true }),
-    supabase
-      .from("pipeline_stages")
-      .select("id, name, pipeline_id, position")
-      .eq("organization_id", filter.organization_id)
-      .eq("business_id", filter.business_id)
-      .order("position", { ascending: true }),
-  ]);
+  const [leadResult, contactsResult, stagesResult, jobResult] =
+    await Promise.all([
+      supabase
+        .from("leads")
+        .select("*")
+        .eq("id", id)
+        .eq("organization_id", filter.organization_id)
+        .eq("business_id", filter.business_id)
+        .maybeSingle(),
+      supabase
+        .from("contacts")
+        .select("id, name")
+        .eq("organization_id", filter.organization_id)
+        .eq("business_id", filter.business_id)
+        .order("name", { ascending: true }),
+      supabase
+        .from("pipeline_stages")
+        .select("id, name, pipeline_id, position")
+        .eq("organization_id", filter.organization_id)
+        .eq("business_id", filter.business_id)
+        .order("position", { ascending: true }),
+      supabase
+        .from("shalom_browser_jobs")
+        .select("*")
+        .eq("lead_id", id)
+        .eq("organization_id", filter.organization_id)
+        .eq("business_id", filter.business_id)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
 
   if (leadResult.error) {
     return (
@@ -77,6 +127,11 @@ export default async function LeadDetailPage({
   const stageName =
     stages.find((s) => s.id === lead.stage_id)?.label ?? lead.stage_id;
 
+  // Si la migración de jobs aún no está aplicada, no tumbamos el detalle.
+  const latestShalomJob = jobResult.error
+    ? null
+    : normalizeShalomJob(jobResult.data as Record<string, unknown> | null);
+
   return (
     <LeadDetail
       lead={lead}
@@ -85,6 +140,7 @@ export default async function LeadDetailPage({
       contacts={contacts}
       stages={stages}
       pipelineId={lead.pipeline_id}
+      latestShalomJob={latestShalomJob}
     />
   );
 }

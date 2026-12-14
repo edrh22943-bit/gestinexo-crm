@@ -12,6 +12,7 @@
 - [x] Dashboard: contactos, oportunidades abiertas y monto pipeline del negocio. (MVP comercial)
 - [x] Detalle usable de contacto y oportunidad (editar/eliminar/cambiar etapa). (MVP comercial)
 - [x] Diseño visual UI: sidebar, auth moderna, tablas, embudo kanban. (Fase 2.5 + MVP)
+- [x] Encolar envío Shalom (job Supabase) desde detalle de oportunidad + editar guía/clave/tracking. (MVP Shalom)
 
 ## Lo que NO está incluido (no construir todavía)
 - ❌ Inteligencia Artificial (asistente, clasificación, resúmenes).

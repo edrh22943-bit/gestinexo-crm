@@ -157,9 +157,14 @@ describe("SQL migration RLS coverage", () => {
     migrationsDir,
     "20261214060000_yape_pipeline_payment_fields.sql",
   );
+  const shalomJobsPath = path.join(
+    migrationsDir,
+    "20261214070000_shalom_browser_jobs.sql",
+  );
   const sql = readFileSync(phase1Path, "utf8");
   const bootstrapSql = readFileSync(bootstrapPath, "utf8");
   const yapeSql = readFileSync(yapePath, "utf8");
+  const shalomJobsSql = readFileSync(shalomJobsPath, "utf8");
 
   const businessTables = [
     "contacts",
@@ -262,5 +267,37 @@ describe("SQL migration RLS coverage", () => {
     expect(yapeSql).toMatch(
       /create or replace function public\.bootstrap_new_tenant/i,
     );
+  });
+
+  it("Shalom jobs migration matches worker claim/complete + RLS", () => {
+    expect(shalomJobsSql).toMatch(
+      /create table if not exists public\.shalom_browser_jobs/i,
+    );
+    expect(shalomJobsSql).toMatch(
+      /create table if not exists public\.shalom_browser_job_events/i,
+    );
+    expect(shalomJobsSql).toMatch(/CREATE_SHIPMENT/);
+    expect(shalomJobsSql).toMatch(/PENDING/);
+    expect(shalomJobsSql).toMatch(/CLAIMED/);
+    expect(shalomJobsSql).toMatch(/SUCCEEDED/);
+    expect(shalomJobsSql).toMatch(/FAILED/);
+    expect(shalomJobsSql).toMatch(/claim_shalom_browser_jobs/i);
+    expect(shalomJobsSql).toMatch(/complete_shalom_browser_job/i);
+    expect(shalomJobsSql).toMatch(/for update skip locked/i);
+    expect(shalomJobsSql).toMatch(/security definer/i);
+    expect(shalomJobsSql).toMatch(
+      /grant execute on function public\.claim_shalom_browser_jobs/i,
+    );
+    expect(shalomJobsSql).toMatch(
+      /grant execute on function public\.complete_shalom_browser_job/i,
+    );
+    expect(shalomJobsSql).toMatch(/to service_role/i);
+    expect(shalomJobsSql).toMatch(
+      /alter table public\.shalom_browser_jobs enable row level security/i,
+    );
+    expect(shalomJobsSql).toMatch(/shalom_browser_jobs_select_member/i);
+    expect(shalomJobsSql).toMatch(/shalom_browser_jobs_insert_member/i);
+    expect(shalomJobsSql).toMatch(/is_business_member/i);
+    expect(shalomJobsSql).toMatch(/lead_id/i);
   });
 });
