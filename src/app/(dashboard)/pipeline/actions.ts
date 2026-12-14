@@ -97,3 +97,33 @@ export async function updateStageAction(
   revalidatePipelinePaths();
   return { success: "Etapa actualizada" };
 }
+
+/**
+ * Aplica la plantilla Yape (Lead → … → Entregado) al embudo del negocio.
+ * Requiere migración `20261214060000_yape_pipeline_payment_fields.sql`.
+ */
+export async function applyYapeTemplateAction(
+  _prev: StageActionState,
+  formData: FormData,
+): Promise<StageActionState> {
+  await requireActiveMembership();
+  const pipelineId = String(formData.get("pipelineId") ?? "");
+  if (!pipelineId) {
+    return { error: "Embudo no válido" };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("apply_yape_pipeline_template", {
+    p_pipeline_id: pipelineId,
+  });
+
+  if (error) {
+    return { error: toUserFacingCrmError(error, "stage") };
+  }
+
+  revalidatePipelinePaths();
+  return {
+    success:
+      "Plantilla Yape aplicada (Lead → Adelanto → Shalom → Saldo → Entregado)",
+  };
+}

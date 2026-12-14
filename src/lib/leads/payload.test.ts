@@ -18,6 +18,8 @@ describe("buildLeadInsert (tenant isolation)", () => {
     expect(result.payload.organization_id).toBe("org_a");
     expect(result.payload.business_id).toBe("biz_a");
     expect(result.payload.amount).toBe(100.5);
+    expect(result.payload.payment_status).toBe("pendiente_adelanto");
+    expect(result.payload.deposit_amount).toBeNull();
   });
 
   it("cannot build an insert for another business without that scope", () => {

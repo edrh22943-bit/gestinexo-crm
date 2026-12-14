@@ -2,6 +2,7 @@ import { PipelineBoard } from "@/components/pipeline/pipeline-board";
 import { requireActiveMembership } from "@/lib/auth/membership";
 import { toUserFacingCrmError } from "@/lib/crm/errors";
 import { coerceLeadAmount } from "@/lib/leads/amount";
+import { isPaymentStatus } from "@/lib/leads/payment";
 import { createClient } from "@/lib/supabase/server";
 import { toTenantFilter } from "@/lib/tenant/scope";
 
@@ -55,6 +56,10 @@ export default async function PipelinePage() {
       lead: {
         ...lead,
         amount: coerceLeadAmount(lead.amount),
+        deposit_amount: coerceLeadAmount(lead.deposit_amount),
+        payment_status: isPaymentStatus(lead.payment_status)
+          ? lead.payment_status
+          : lead.payment_status ?? "pendiente_adelanto",
       },
       contactName: contactNameById.get(lead.contact_id) ?? "Contacto",
     }));

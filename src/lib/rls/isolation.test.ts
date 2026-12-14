@@ -153,8 +153,13 @@ describe("SQL migration RLS coverage", () => {
     migrationsDir,
     "20261209070000_bootstrap_new_tenant.sql",
   );
+  const yapePath = path.join(
+    migrationsDir,
+    "20261214060000_yape_pipeline_payment_fields.sql",
+  );
   const sql = readFileSync(phase1Path, "utf8");
   const bootstrapSql = readFileSync(bootstrapPath, "utf8");
+  const yapeSql = readFileSync(yapePath, "utf8");
 
   const businessTables = [
     "contacts",
@@ -229,5 +234,33 @@ describe("SQL migration RLS coverage", () => {
     expect(bootstrapSql).toMatch(/insert into public\.users/i);
     expect(bootstrapSql).toMatch(/insert into public\.pipelines/i);
     expect(bootstrapSql).toMatch(/insert into public\.pipeline_stages/i);
+  });
+
+  it("Yape migration adds payment columns under existing leads RLS", () => {
+    expect(yapeSql).toMatch(/deposit_amount numeric\(14,\s*2\)/i);
+    expect(yapeSql).toMatch(/payment_status text/i);
+    expect(yapeSql).toMatch(/payment_proof_url text/i);
+    expect(yapeSql).toMatch(/shalom_guide text/i);
+    expect(yapeSql).toMatch(/shalom_key text/i);
+    expect(yapeSql).toMatch(/shalom_tracking text/i);
+    expect(yapeSql).toMatch(/leads_payment_status_check/i);
+    expect(yapeSql).toMatch(/pendiente_adelanto/);
+    expect(yapeSql).toMatch(/adelanto_ok/);
+    expect(yapeSql).toMatch(/saldo_pendiente/);
+    expect(yapeSql).toMatch(/pagado/);
+    // No new table without RLS — columns inherit leads policies.
+    expect(yapeSql).not.toMatch(/create table public\./i);
+  });
+
+  it("Yape migration seeds template stages and member-safe apply RPC", () => {
+    expect(yapeSql).toMatch(/ensure_yape_pipeline_stages/i);
+    expect(yapeSql).toMatch(/apply_yape_pipeline_template/i);
+    expect(yapeSql).toMatch(/is_business_member/i);
+    expect(yapeSql).toMatch(/Adelanto pendiente/);
+    expect(yapeSql).toMatch(/Enviado Shalom/);
+    expect(yapeSql).toMatch(/Entregado/);
+    expect(yapeSql).toMatch(
+      /create or replace function public\.bootstrap_new_tenant/i,
+    );
   });
 });

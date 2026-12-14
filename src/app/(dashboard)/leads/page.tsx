@@ -3,6 +3,7 @@ import { LeadsPanel } from "@/components/leads/leads-panel";
 import { requireActiveMembership } from "@/lib/auth/membership";
 import { toUserFacingCrmError } from "@/lib/crm/errors";
 import { coerceLeadAmount } from "@/lib/leads/amount";
+import { isPaymentStatus } from "@/lib/leads/payment";
 import { createClient } from "@/lib/supabase/server";
 import { toTenantFilter } from "@/lib/tenant/scope";
 
@@ -64,6 +65,10 @@ export default async function LeadsPage() {
       ...lead,
       // Normalize PostgREST numeric strings so list/edit always see number | null.
       amount: coerceLeadAmount(lead.amount),
+      deposit_amount: coerceLeadAmount(lead.deposit_amount),
+      payment_status: isPaymentStatus(lead.payment_status)
+        ? lead.payment_status
+        : lead.payment_status ?? "pendiente_adelanto",
     },
     contactName: contactNameById.get(lead.contact_id) ?? lead.contact_id,
     stageName: stageNameById.get(lead.stage_id) ?? lead.stage_id,

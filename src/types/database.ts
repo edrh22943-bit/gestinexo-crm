@@ -60,6 +60,13 @@ export type PipelineStageRow = {
   updated_at: string;
 };
 
+/** Yape payment lifecycle on leads. */
+export type PaymentStatus =
+  | "pendiente_adelanto"
+  | "adelanto_ok"
+  | "saldo_pendiente"
+  | "pagado";
+
 export type LeadRow = {
   id: string;
   organization_id: string;
@@ -70,6 +77,15 @@ export type LeadRow = {
   title: string;
   /** Decimal currency units. PostgREST may return numeric as string. */
   amount: number | string | null;
+  /** Adelanto Yape (PEN). */
+  deposit_amount: number | string | null;
+  payment_status: PaymentStatus | null;
+  /** URL texto del pantallazo de depósito. */
+  payment_proof_url: string | null;
+  /** Campos opcionales Shalom (sin worker en este MVP). */
+  shalom_guide: string | null;
+  shalom_key: string | null;
+  shalom_tracking: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -160,6 +176,12 @@ export type Database = {
           title: string;
           id?: string;
           amount?: number | null;
+          deposit_amount?: number | null;
+          payment_status?: PaymentStatus | null;
+          payment_proof_url?: string | null;
+          shalom_guide?: string | null;
+          shalom_key?: string | null;
+          shalom_tracking?: string | null;
           created_at?: string;
           updated_at?: string;
         }
@@ -190,6 +212,17 @@ export type Database = {
           pipeline_id: string;
           default_stage_id: string;
           idempotent: boolean;
+        };
+      };
+      yape_default_stage_names: {
+        Args: Record<string, never>;
+        Returns: string[];
+      };
+      apply_yape_pipeline_template: {
+        Args: { p_pipeline_id: string };
+        Returns: {
+          pipeline_id: string;
+          stages: string[];
         };
       };
     };

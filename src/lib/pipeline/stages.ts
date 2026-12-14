@@ -1,9 +1,10 @@
 /**
- * Default bootstrap stages include closed outcomes "Ganado" / "Perdido".
+ * Etapas cerradas: plantilla Yape usa «Entregado»; se conservan
+ * «Ganado» / «Perdido» por compatibilidad con seeds anteriores.
  * Dashboard “abiertas” / monto de pipeline excluyen esas etapas por nombre.
  */
 
-const CLOSED_STAGE_NAMES = new Set(["ganado", "perdido"]);
+const CLOSED_STAGE_NAMES = new Set(["entregado", "ganado", "perdido"]);
 
 export function isClosedStageName(name: string): boolean {
   return CLOSED_STAGE_NAMES.has(name.trim().toLowerCase());
