@@ -82,12 +82,47 @@ export type LeadRow = {
   payment_status: PaymentStatus | null;
   /** URL texto del pantallazo de depósito. */
   payment_proof_url: string | null;
-  /** Campos opcionales Shalom (sin worker en este MVP). */
+  /** Campos opcionales Shalom (guía / clave / tracking). */
   shalom_guide: string | null;
   shalom_key: string | null;
   shalom_tracking: string | null;
   created_at: string;
   updated_at: string;
+};
+
+/** Cola del worker Playwright (gestinexo-shalom-worker). */
+export type ShalomJobType = "CREATE_SHIPMENT" | "TRACK_SHIPMENT";
+
+export type ShalomJobStatus =
+  | "PENDING"
+  | "CLAIMED"
+  | "SUCCEEDED"
+  | "FAILED";
+
+export type ShalomBrowserJobRow = {
+  id: string;
+  organization_id: string | null;
+  business_id: string | null;
+  lead_id: string | null;
+  job_type: ShalomJobType;
+  status: ShalomJobStatus;
+  payload: Record<string, unknown>;
+  result: Record<string, unknown>;
+  error: string | null;
+  worker_id: string | null;
+  claimed_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ShalomBrowserJobEventRow = {
+  id: string;
+  job_id: string;
+  event_type: string;
+  message: string;
+  metadata: Record<string, unknown>;
+  created_at: string;
 };
 
 type TableDef<Row, Insert = Partial<Row> & Record<string, unknown>, Update = Partial<Row>> = {
@@ -186,6 +221,36 @@ export type Database = {
           updated_at?: string;
         }
       >;
+      shalom_browser_jobs: TableDef<
+        ShalomBrowserJobRow,
+        {
+          job_type: ShalomJobType;
+          payload?: Record<string, unknown>;
+          id?: string;
+          organization_id?: string | null;
+          business_id?: string | null;
+          lead_id?: string | null;
+          status?: ShalomJobStatus;
+          result?: Record<string, unknown>;
+          error?: string | null;
+          worker_id?: string | null;
+          claimed_at?: string | null;
+          completed_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        }
+      >;
+      shalom_browser_job_events: TableDef<
+        ShalomBrowserJobEventRow,
+        {
+          job_id: string;
+          event_type: string;
+          id?: string;
+          message?: string;
+          metadata?: Record<string, unknown>;
+          created_at?: string;
+        }
+      >;
     };
     Views: Record<string, never>;
     Functions: {
@@ -224,6 +289,19 @@ export type Database = {
           pipeline_id: string;
           stages: string[];
         };
+      };
+      claim_shalom_browser_jobs: {
+        Args: { p_worker_id: string; p_limit?: number };
+        Returns: ShalomBrowserJobRow[];
+      };
+      complete_shalom_browser_job: {
+        Args: {
+          p_job_id: string;
+          p_success: boolean;
+          p_result?: Record<string, unknown>;
+          p_error?: string | null;
+        };
+        Returns: undefined;
       };
     };
     Enums: Record<string, never>;

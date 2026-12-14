@@ -83,9 +83,12 @@ Orden local / remoto (SQL Editor o CLI; el agente no aplica remoto sin OK de Dan
 
 1. `20261117050000_phase1_core_schema.sql`
 2. `20261209070000_bootstrap_new_tenant.sql`
+3. `20261214060000_yape_pipeline_payment_fields.sql`
+4. `20261214070000_shalom_browser_jobs.sql` — cola + RPCs del worker Shalom
 
 Tras aplicar (2), en SQL Editor: `select proname from pg_proc where proname = 'bootstrap_new_tenant';` debe devolver una fila.
-En el proyecto `zmjszyfxitcdoxdmvtwh` la RPC ya está aplicada.
+Tras (4): `select proname from pg_proc where proname in ('claim_shalom_browser_jobs','complete_shalom_browser_job');` → 2 filas.
+En el proyecto `zmjszyfxitcdoxdmvtwh` la RPC bootstrap ya está aplicada; **(4) hay que aplicarla** para encolar envíos.
 
 ## Estructura
 

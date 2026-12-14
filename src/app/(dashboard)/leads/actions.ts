@@ -5,6 +5,11 @@ import { redirect } from "next/navigation";
 import { requireActiveMembership } from "@/lib/auth/membership";
 import { toUserFacingCrmError } from "@/lib/crm/errors";
 import { buildLeadInsert, buildLeadUpdate } from "@/lib/leads/payload";
+import { parseOptionalText } from "@/lib/leads/payment";
+import {
+  buildCreateShipmentPayload,
+  canEnqueueShalomShipment,
+} from "@/lib/shalom/payload";
 import { createClient } from "@/lib/supabase/server";
 import { toTenantFilter } from "@/lib/tenant/scope";
 
@@ -193,4 +198,170 @@ export async function deleteLeadAction(
 
   revalidateCrmPaths(id, data[0]?.contact_id);
   redirect("/leads");
+}
+
+/**
+ * Encola CREATE_SHIPMENT para gestinexo-shalom-worker (tabla shalom_browser_jobs).
+ */
+export async function enqueueShalomShipmentAction(
+  _prev: LeadActionState,
+  formData: FormData,
+): Promise<LeadActionState> {
+  const membership = await requireActiveMembership();
+  const leadId = String(formData.get("leadId") ?? "");
+  if (!leadId) {
+    return { error: "Oportunidad no válida" };
+  }
+
+  const filter = toTenantFilter(membership);
+  const supabase = await createClient();
+
+  const { data: lead, error: leadError } = await supabase
+    .from("leads")
+    .select(
+      "id, contact_id, payment_status, stage_id, organization_id, business_id",
+    )
+    .eq("id", leadId)
+    .eq("organization_id", filter.organization_id)
+    .eq("business_id", filter.business_id)
+    .maybeSingle();
+
+  if (leadError) {
+    return { error: toUserFacingCrmError(leadError, "lead") };
+  }
+  if (!lead) {
+    return { error: "Oportunidad no encontrada o sin permiso" };
+  }
+
+  const [{ data: contact }, { data: stage }, { data: activeJobs }] =
+    await Promise.all([
+      supabase
+        .from("contacts")
+        .select("id, name, phone_e164")
+        .eq("id", lead.contact_id)
+        .eq("organization_id", filter.organization_id)
+        .eq("business_id", filter.business_id)
+        .maybeSingle(),
+      supabase
+        .from("pipeline_stages")
+        .select("id, name")
+        .eq("id", lead.stage_id)
+        .eq("organization_id", filter.organization_id)
+        .eq("business_id", filter.business_id)
+        .maybeSingle(),
+      supabase
+        .from("shalom_browser_jobs")
+        .select("id, status")
+        .eq("lead_id", leadId)
+        .eq("organization_id", filter.organization_id)
+        .eq("business_id", filter.business_id)
+        .in("status", ["PENDING", "CLAIMED"])
+        .limit(1),
+    ]);
+
+  if (!contact) {
+    return { error: "Contacto de la oportunidad no encontrado" };
+  }
+
+  const eligibility = canEnqueueShalomShipment({
+    paymentStatus: lead.payment_status,
+    stageName: stage?.name,
+  });
+  if (!eligibility.ok) {
+    return { error: eligibility.reason };
+  }
+
+  if (activeJobs?.length) {
+    return {
+      error:
+        "Ya hay un envío Shalom en cola o en proceso para esta oportunidad.",
+    };
+  }
+
+  const origin = readFormText(formData, "origin");
+  const destination = readFormText(formData, "destination");
+  const recipientDocument = readFormText(formData, "recipientDocument");
+
+  const payload = buildCreateShipmentPayload({
+    recipientName: contact.name,
+    recipientPhoneE164: contact.phone_e164,
+    recipientDocument: recipientDocument || null,
+    origin: origin || null,
+    destination: destination || null,
+    leadId: lead.id,
+    contactId: contact.id,
+    confirm: false,
+  });
+
+  const { error: insertError } = await supabase.from("shalom_browser_jobs").insert({
+    organization_id: filter.organization_id,
+    business_id: filter.business_id,
+    lead_id: lead.id,
+    job_type: "CREATE_SHIPMENT",
+    status: "PENDING",
+    payload,
+  });
+
+  if (insertError) {
+    return { error: toUserFacingCrmError(insertError, "lead") };
+  }
+
+  revalidateCrmPaths(leadId, contact.id);
+  return { success: "Envío Shalom encolado. El worker lo tomará cuando esté activo." };
+}
+
+/**
+ * Guarda solo guía / clave / tracking Shalom sin reabrir el form completo.
+ */
+export async function updateLeadShalomFieldsAction(
+  _prev: LeadActionState,
+  formData: FormData,
+): Promise<LeadActionState> {
+  const membership = await requireActiveMembership();
+  const leadId = String(formData.get("leadId") ?? "");
+  if (!leadId) {
+    return { error: "Oportunidad no válida" };
+  }
+
+  const guide = parseOptionalText(
+    readFormText(formData, "shalomGuide"),
+    "Guía Shalom",
+  );
+  if (!guide.ok) return { error: guide.error };
+
+  const key = parseOptionalText(
+    readFormText(formData, "shalomKey"),
+    "Clave Shalom",
+  );
+  if (!key.ok) return { error: key.error };
+
+  const tracking = parseOptionalText(
+    readFormText(formData, "shalomTracking"),
+    "Tracking Shalom",
+  );
+  if (!tracking.ok) return { error: tracking.error };
+
+  const filter = toTenantFilter(membership);
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("leads")
+    .update({
+      shalom_guide: guide.text,
+      shalom_key: key.text,
+      shalom_tracking: tracking.text,
+    })
+    .eq("id", leadId)
+    .eq("organization_id", filter.organization_id)
+    .eq("business_id", filter.business_id)
+    .select("id, contact_id");
+
+  if (error) {
+    return { error: toUserFacingCrmError(error, "lead") };
+  }
+  if (!data?.length) {
+    return { error: "Oportunidad no encontrada o sin permiso" };
+  }
+
+  revalidateCrmPaths(leadId, data[0]?.contact_id);
+  return { success: "Datos Shalom guardados" };
 }

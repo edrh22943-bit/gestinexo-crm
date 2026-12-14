@@ -15,7 +15,11 @@ import {
 } from "@/lib/leads/payment";
 import type { LeadFormOption } from "./lead-create-form";
 import { LeadPaymentFields } from "./lead-payment-fields";
-import type { LeadRow as Lead } from "@/types/database";
+import { LeadShalomPanel } from "./lead-shalom-panel";
+import type {
+  LeadRow as Lead,
+  ShalomBrowserJobRow,
+} from "@/types/database";
 
 const initial: LeadActionState = {};
 
@@ -26,6 +30,7 @@ export function LeadDetail({
   contacts,
   stages,
   pipelineId,
+  latestShalomJob,
 }: {
   lead: Lead;
   contactName: string;
@@ -33,6 +38,7 @@ export function LeadDetail({
   contacts: LeadFormOption[];
   stages: LeadFormOption[];
   pipelineId: string;
+  latestShalomJob: ShalomBrowserJobRow | null;
 }) {
   const [editing, setEditing] = useState(false);
   const [state, formAction, pending] = useActionState(updateLeadAction, initial);
@@ -329,6 +335,16 @@ export function LeadDetail({
           </form>
         )}
       </div>
+
+      <LeadShalomPanel
+        leadId={lead.id}
+        paymentStatus={lead.payment_status}
+        stageName={stageName}
+        shalomGuide={lead.shalom_guide}
+        shalomKey={lead.shalom_key}
+        shalomTracking={lead.shalom_tracking}
+        latestJob={latestShalomJob}
+      />
     </div>
   );
 }
