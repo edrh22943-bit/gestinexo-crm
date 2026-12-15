@@ -65,21 +65,43 @@ export function LeadShalomPanel({
   });
   const busyJob =
     latestJob?.status === "PENDING" || latestJob?.status === "CLAIMED";
+  const enqueueBlocked = !eligibility.ok || busyJob || enqueuePending;
+
+  let enqueueButtonLabel = "Encolar envío Shalom";
+  if (enqueuePending) {
+    enqueueButtonLabel = "Encolando…";
+  } else if (busyJob) {
+    enqueueButtonLabel = "Job en curso…";
+  } else if (!eligibility.ok) {
+    enqueueButtonLabel = "Requiere Adelanto OK";
+  }
 
   return (
-    <section className="gx-panel flex flex-col gap-5 p-5 sm:p-6">
+    <section
+      id="envio-shalom"
+      className="gx-panel flex scroll-mt-6 flex-col gap-5 p-5 sm:p-6"
+    >
       <div>
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-gx-brand">
           Envío Shalom
         </p>
         <h2 className="mt-1 font-display text-xl font-semibold text-gx-ink">
-          Worker Playwright
+          Encolar envío Shalom
         </h2>
         <p className="mt-1 text-sm text-gx-muted">
-          Encola un job CREATE_SHIPMENT. El worker
-          (gestinexo-shalom-worker) lo reclama desde Supabase.
+          Este panel siempre está visible. Encola un job CREATE_SHIPMENT; el
+          worker (gestinexo-shalom-worker) lo reclama desde Supabase.
         </p>
       </div>
+
+      {!eligibility.ok ? (
+        <p
+          className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950"
+          role="status"
+        >
+          {eligibility.reason}
+        </p>
+      ) : null}
 
       <div className="rounded-lg border border-gx-line/80 bg-gx-surface/40 p-4">
         <h3 className="text-sm font-semibold text-gx-ink">Estado del job</h3>
@@ -154,13 +176,8 @@ export function LeadShalomPanel({
       <form action={enqueueAction} className="grid gap-3 sm:grid-cols-2">
         <input type="hidden" name="leadId" value={leadId} />
         <h3 className="text-sm font-semibold text-gx-ink sm:col-span-2">
-          Encolar envío Shalom
+          Datos del envío
         </h3>
-        {!eligibility.ok ? (
-          <p className="text-sm text-gx-muted sm:col-span-2" role="status">
-            {eligibility.reason}
-          </p>
-        ) : null}
         <label className="flex flex-col gap-1.5 text-sm">
           <span className="font-medium text-gx-ink">Origen (agencia)</span>
           <input
@@ -169,7 +186,7 @@ export function LeadShalomPanel({
             placeholder={SHALOM_PLACEHOLDER_ORIGIN}
             className="gx-input"
             autoComplete="off"
-            disabled={!eligibility.ok || busyJob || enqueuePending}
+            disabled={enqueueBlocked}
           />
         </label>
         <label className="flex flex-col gap-1.5 text-sm">
@@ -180,7 +197,7 @@ export function LeadShalomPanel({
             placeholder={SHALOM_PLACEHOLDER_DESTINATION}
             className="gx-input"
             autoComplete="off"
-            disabled={!eligibility.ok || busyJob || enqueuePending}
+            disabled={enqueueBlocked}
           />
         </label>
         <label className="flex flex-col gap-1.5 text-sm sm:col-span-2">
@@ -193,7 +210,7 @@ export function LeadShalomPanel({
             placeholder={SHALOM_PLACEHOLDER_DOCUMENT}
             className="gx-input"
             autoComplete="off"
-            disabled={!eligibility.ok || busyJob || enqueuePending}
+            disabled={enqueueBlocked}
           />
         </label>
         <p className="text-xs text-gx-muted sm:col-span-2">
@@ -204,14 +221,17 @@ export function LeadShalomPanel({
         <div className="sm:col-span-2">
           <button
             type="submit"
-            disabled={!eligibility.ok || busyJob || enqueuePending}
+            disabled={enqueueBlocked}
             className="gx-btn-primary"
+            title={
+              !eligibility.ok
+                ? eligibility.reason
+                : busyJob
+                  ? "Ya hay un job PENDING o CLAIMED para esta oportunidad."
+                  : undefined
+            }
           >
-            {enqueuePending
-              ? "Encolando…"
-              : busyJob
-                ? "Job en curso…"
-                : "Encolar envío Shalom"}
+            {enqueueButtonLabel}
           </button>
         </div>
         {enqueueState.error ? (

@@ -139,7 +139,7 @@ export function canEnqueueShalomShipment(params: {
   return {
     ok: false,
     reason:
-      "Encola cuando el pago esté en Adelanto OK o la etapa sea «Adelanto OK».",
+      "No se puede encolar aún: pon el estado de pago en «Adelanto OK» o mueve la etapa a «Adelanto OK» (basta con uno de los dos).",
   };
 }
 

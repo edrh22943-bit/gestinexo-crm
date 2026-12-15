@@ -82,6 +82,7 @@ describe("canEnqueueShalomShipment", () => {
       stageName: "Lead",
     });
     expect(result.ok).toBe(false);
+    expect(result.reason).toMatch(/No se puede encolar/i);
     expect(result.reason).toMatch(/Adelanto OK/i);
   });
 });

@@ -63,6 +63,9 @@ export function LeadDetail({
         <Link href="/pipeline" className="gx-btn-secondary px-3 py-1.5 text-xs">
           Ver embudo
         </Link>
+        <a href="#envio-shalom" className="gx-btn-secondary px-3 py-1.5 text-xs">
+          Envío Shalom
+        </a>
       </div>
 
       <div className="gx-panel p-5 sm:p-6">
