@@ -33,6 +33,9 @@ export function ContactRow({ contact }: { contact: Contact }) {
             {contact.name}
           </Link>
         </td>
+        <td className="px-4 py-3 font-mono text-sm text-gx-muted">
+          {contact.document_number ?? "—"}
+        </td>
         <td className="px-4 py-3 text-sm text-gx-muted">
           {contact.phone_e164 ?? "—"}
         </td>
@@ -95,14 +98,22 @@ export function ContactRow({ contact }: { contact: Contact }) {
 
   return (
     <tr className="border-t border-gx-line bg-gx-brand-soft/40">
-      <td colSpan={4} className="px-4 py-3">
-        <form action={formAction} className="grid gap-2 sm:grid-cols-4">
+      <td colSpan={5} className="px-4 py-3">
+        <form action={formAction} className="grid gap-2 sm:grid-cols-5">
           <input type="hidden" name="id" value={contact.id} />
           <input
             name="name"
             defaultValue={contact.name}
             required
             className="gx-input py-1.5 text-sm"
+          />
+          <input
+            name="documentNumber"
+            defaultValue={contact.document_number ?? ""}
+            placeholder="DNI"
+            maxLength={12}
+            className="gx-input py-1.5 text-sm"
+            autoComplete="off"
           />
           <input
             name="phoneE164"
@@ -133,12 +144,12 @@ export function ContactRow({ contact }: { contact: Contact }) {
             </button>
           </div>
           {state.error ? (
-            <p className="sm:col-span-4 text-sm text-gx-danger" role="alert">
+            <p className="sm:col-span-5 text-sm text-gx-danger" role="alert">
               {state.error}
             </p>
           ) : null}
           {state.success ? (
-            <p className="sm:col-span-4 text-sm text-gx-brand-deep" role="status">
+            <p className="sm:col-span-5 text-sm text-gx-brand-deep" role="status">
               {state.success}
             </p>
           ) : null}

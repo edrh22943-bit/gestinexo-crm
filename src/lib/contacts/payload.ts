@@ -1,3 +1,4 @@
+import { normalizeDocumentNumber } from "@/lib/contacts/document";
 import { assertTenantScope, type TenantScope } from "@/lib/tenant/scope";
 import { normalizePhoneE164 } from "@/lib/phone";
 
@@ -5,6 +6,7 @@ export type ContactWriteInput = {
   name: string;
   phoneE164?: string | null;
   email?: string | null;
+  documentNumber?: string | null;
 };
 
 export type ContactInsertPayload = {
@@ -13,12 +15,14 @@ export type ContactInsertPayload = {
   name: string;
   phone_e164: string | null;
   email: string | null;
+  document_number: string | null;
 };
 
 export type ContactUpdatePayload = {
   name: string;
   phone_e164: string | null;
   email: string | null;
+  document_number: string | null;
 };
 
 /**
@@ -40,6 +44,11 @@ export function buildContactInsert(
     return phone;
   }
 
+  const document = normalizeDocumentNumber(input.documentNumber);
+  if (!document.ok) {
+    return document;
+  }
+
   const email = (input.email ?? "").trim() || null;
 
   return {
@@ -50,6 +59,7 @@ export function buildContactInsert(
       name,
       phone_e164: phone.phone,
       email,
+      document_number: document.document,
     },
   };
 }
@@ -67,6 +77,11 @@ export function buildContactUpdate(
     return phone;
   }
 
+  const document = normalizeDocumentNumber(input.documentNumber);
+  if (!document.ok) {
+    return document;
+  }
+
   const email = (input.email ?? "").trim() || null;
 
   return {
@@ -75,6 +90,7 @@ export function buildContactUpdate(
       name,
       phone_e164: phone.phone,
       email,
+      document_number: document.document,
     },
   };
 }

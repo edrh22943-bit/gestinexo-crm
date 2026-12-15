@@ -19,7 +19,26 @@ describe("buildContactInsert (tenant isolation)", () => {
       name: "Ana",
       phone_e164: "+51911111111",
       email: "ana@example.com",
+      document_number: null,
     });
+  });
+
+  it("incluye document_number normalizado si se envía", () => {
+    const result = buildContactInsert(scopeA, {
+      name: "Ana",
+      documentNumber: "12345678",
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.payload.document_number).toBe("12345678");
+  });
+
+  it("rechaza documento inválido al crear", () => {
+    const result = buildContactInsert(scopeA, {
+      name: "Ana",
+      documentNumber: "123",
+    });
+    expect(result).toMatchObject({ ok: false });
   });
 
   it("rejects incomplete tenant scope (multi-tenant rule)", () => {
@@ -53,6 +72,7 @@ describe("buildContactUpdate", () => {
       name: "Ana",
       phone_e164: null,
       email: null,
+      document_number: null,
     });
     expect(result.payload).not.toHaveProperty("organization_id");
     expect(result.payload).not.toHaveProperty("business_id");

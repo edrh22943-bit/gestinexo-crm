@@ -17,6 +17,7 @@ export function ContactsPanel({ contacts }: { contacts: Contact[] }) {
         contact.name,
         contact.email ?? "",
         contact.phone_e164 ?? "",
+        contact.document_number ?? "",
       ]
         .join(" ")
         .toLowerCase();
@@ -33,7 +34,7 @@ export function ContactsPanel({ contacts }: { contacts: Contact[] }) {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Nombre, email o teléfono…"
+            placeholder="Nombre, DNI, email o teléfono…"
             className="gx-input max-w-md"
             aria-label="Buscar contactos"
           />
@@ -53,6 +54,7 @@ export function ContactsPanel({ contacts }: { contacts: Contact[] }) {
             <thead className="border-b border-gx-line bg-gx-surface/80 text-xs uppercase tracking-wide text-gx-muted">
               <tr>
                 <th className="px-4 py-3 font-semibold">Nombre</th>
+                <th className="px-4 py-3 font-semibold">DNI</th>
                 <th className="px-4 py-3 font-semibold">Teléfono</th>
                 <th className="px-4 py-3 font-semibold">Email</th>
                 <th className="px-4 py-3 font-semibold text-right">Acciones</th>
@@ -61,7 +63,7 @@ export function ContactsPanel({ contacts }: { contacts: Contact[] }) {
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="px-4 py-10 text-center">
+                  <td colSpan={5} className="px-4 py-10 text-center">
                     {contacts.length === 0 ? (
                       <div className="mx-auto flex max-w-sm flex-col items-center gap-3">
                         <p className="text-sm text-gx-muted">
@@ -115,7 +117,8 @@ export function ContactsPanel({ contacts }: { contacts: Contact[] }) {
                   Nuevo contacto
                 </h2>
                 <p className="mt-1 text-sm text-gx-muted">
-                  Teléfono en formato E.164 (ej. +51987654321).
+                  Teléfono E.164 (ej. +51987654321). DNI opcional; hace falta
+                  para encolar Shalom.
                 </p>
               </div>
               <button

@@ -26,6 +26,7 @@ const initial: LeadActionState = {};
 export function LeadDetail({
   lead,
   contactName,
+  contactDocumentNumber,
   stageName,
   contacts,
   stages,
@@ -34,6 +35,7 @@ export function LeadDetail({
 }: {
   lead: Lead;
   contactName: string;
+  contactDocumentNumber: string | null;
   stageName: string;
   contacts: LeadFormOption[];
   stages: LeadFormOption[];
@@ -346,6 +348,7 @@ export function LeadDetail({
         shalomGuide={lead.shalom_guide}
         shalomKey={lead.shalom_key}
         shalomTracking={lead.shalom_tracking}
+        contactDocumentNumber={contactDocumentNumber}
         latestJob={latestShalomJob}
       />
     </div>

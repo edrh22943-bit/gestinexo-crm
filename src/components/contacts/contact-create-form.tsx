@@ -54,7 +54,17 @@ export function ContactCreateForm({
           className="gx-input"
         />
       </label>
-      <label className="flex flex-col gap-1.5 text-sm sm:col-span-2">
+      <label className="flex flex-col gap-1.5 text-sm">
+        <span className="font-medium text-gx-ink">DNI / documento</span>
+        <input
+          name="documentNumber"
+          placeholder="12345678"
+          maxLength={12}
+          className="gx-input"
+          autoComplete="off"
+        />
+      </label>
+      <label className="flex flex-col gap-1.5 text-sm">
         <span className="font-medium text-gx-ink">Email</span>
         <input name="email" type="email" className="gx-input" />
       </label>

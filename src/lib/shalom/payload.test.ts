@@ -55,6 +55,14 @@ describe("buildCreateShipmentPayload", () => {
     expect(payload.destination).toBe(SHALOM_PLACEHOLDER_DESTINATION);
     expect(payload.recipient_phone).toBe(SHALOM_PLACEHOLDER_PHONE);
   });
+
+  it("pasa recipient_document cuando se provee (sin caer a 00000000)", () => {
+    const payload = buildCreateShipmentPayload({
+      recipientName: "Ana",
+      recipientDocument: "87654321",
+    });
+    expect(payload.recipient_document).toBe("87654321");
+  });
 });
 
 describe("canEnqueueShalomShipment", () => {
