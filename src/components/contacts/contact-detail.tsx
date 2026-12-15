@@ -67,6 +67,14 @@ export function ContactDetail({
               </div>
               <div>
                 <dt className="text-xs font-medium uppercase tracking-wide text-gx-muted">
+                  DNI / documento
+                </dt>
+                <dd className="mt-1 text-sm text-gx-ink">
+                  {contact.document_number ?? "—"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-gx-muted">
                   Email
                 </dt>
                 <dd className="mt-1 text-sm text-gx-ink">
@@ -139,7 +147,18 @@ export function ContactDetail({
                 className="gx-input"
               />
             </label>
-            <label className="flex flex-col gap-1.5 text-sm sm:col-span-2">
+            <label className="flex flex-col gap-1.5 text-sm">
+              <span className="font-medium text-gx-ink">DNI / documento</span>
+              <input
+                name="documentNumber"
+                defaultValue={contact.document_number ?? ""}
+                placeholder="12345678"
+                maxLength={12}
+                className="gx-input"
+                autoComplete="off"
+              />
+            </label>
+            <label className="flex flex-col gap-1.5 text-sm">
               <span className="font-medium text-gx-ink">Email</span>
               <input
                 name="email"

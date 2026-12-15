@@ -8,7 +8,6 @@ import {
 } from "@/app/(dashboard)/leads/actions";
 import {
   SHALOM_PLACEHOLDER_DESTINATION,
-  SHALOM_PLACEHOLDER_DOCUMENT,
   SHALOM_PLACEHOLDER_ORIGIN,
   canEnqueueShalomShipment,
   formatShalomJobStatus,
@@ -40,6 +39,7 @@ export function LeadShalomPanel({
   shalomGuide,
   shalomKey,
   shalomTracking,
+  contactDocumentNumber,
   latestJob,
 }: {
   leadId: string;
@@ -48,6 +48,8 @@ export function LeadShalomPanel({
   shalomGuide: string | null;
   shalomKey: string | null;
   shalomTracking: string | null;
+  /** DNI/documento del contacto; prellena el campo (override permitido). */
+  contactDocumentNumber: string | null;
   latestJob: ShalomBrowserJobRow | null;
 }) {
   const [enqueueState, enqueueAction, enqueuePending] = useActionState(
@@ -207,14 +209,17 @@ export function LeadShalomPanel({
           <input
             name="recipientDocument"
             type="text"
-            placeholder={SHALOM_PLACEHOLDER_DOCUMENT}
+            defaultValue={contactDocumentNumber ?? ""}
+            placeholder="12345678"
+            maxLength={12}
             className="gx-input"
             autoComplete="off"
             disabled={enqueueBlocked}
           />
         </label>
         <p className="text-xs text-gx-muted sm:col-span-2">
-          Si dejas vacío origen/destino, se usan placeholders claros (
+          El DNI se prellena desde el contacto (puedes corregirlo aquí). Si
+          dejas vacío origen/destino, se usan placeholders (
           {SHALOM_PLACEHOLDER_ORIGIN} / {SHALOM_PLACEHOLDER_DESTINATION}). Nombre
           y teléfono salen del contacto; confirm=false (review seguro).
         </p>

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireActiveMembership } from "@/lib/auth/membership";
+import { requireDocumentForShalom } from "@/lib/contacts/document";
 import { toUserFacingCrmError } from "@/lib/crm/errors";
 import { buildLeadInsert, buildLeadUpdate } from "@/lib/leads/payload";
 import { parseOptionalText } from "@/lib/leads/payment";
@@ -237,7 +238,7 @@ export async function enqueueShalomShipmentAction(
     await Promise.all([
       supabase
         .from("contacts")
-        .select("id, name, phone_e164")
+        .select("id, name, phone_e164, document_number")
         .eq("id", lead.contact_id)
         .eq("organization_id", filter.organization_id)
         .eq("business_id", filter.business_id)
@@ -280,12 +281,18 @@ export async function enqueueShalomShipmentAction(
 
   const origin = readFormText(formData, "origin");
   const destination = readFormText(formData, "destination");
-  const recipientDocument = readFormText(formData, "recipientDocument");
+  const formDocument = readFormText(formData, "recipientDocument");
+  const documentCheck = requireDocumentForShalom(
+    formDocument || contact.document_number,
+  );
+  if (!documentCheck.ok) {
+    return { error: documentCheck.error };
+  }
 
   const payload = buildCreateShipmentPayload({
     recipientName: contact.name,
     recipientPhoneE164: contact.phone_e164,
-    recipientDocument: recipientDocument || null,
+    recipientDocument: documentCheck.document,
     origin: origin || null,
     destination: destination || null,
     leadId: lead.id,

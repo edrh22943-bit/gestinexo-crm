@@ -70,7 +70,7 @@ export default async function LeadDetailPage({
         .maybeSingle(),
       supabase
         .from("contacts")
-        .select("id, name")
+        .select("id, name, document_number")
         .eq("organization_id", filter.organization_id)
         .eq("business_id", filter.business_id)
         .order("name", { ascending: true }),
@@ -118,12 +118,14 @@ export default async function LeadDetailPage({
   const stages = (stagesResult.data ?? [])
     .filter((s) => s.pipeline_id === lead.pipeline_id)
     .map((s) => ({ id: s.id, label: s.name }));
-  const contacts = (contactsResult.data ?? []).map((c) => ({
+  const contactRows = contactsResult.data ?? [];
+  const contacts = contactRows.map((c) => ({
     id: c.id,
     label: c.name,
   }));
-  const contactName =
-    contacts.find((c) => c.id === lead.contact_id)?.label ?? lead.contact_id;
+  const linkedContact = contactRows.find((c) => c.id === lead.contact_id);
+  const contactName = linkedContact?.name ?? lead.contact_id;
+  const contactDocumentNumber = linkedContact?.document_number ?? null;
   const stageName =
     stages.find((s) => s.id === lead.stage_id)?.label ?? lead.stage_id;
 
@@ -136,6 +138,7 @@ export default async function LeadDetailPage({
     <LeadDetail
       lead={lead}
       contactName={contactName}
+      contactDocumentNumber={contactDocumentNumber}
       stageName={stageName}
       contacts={contacts}
       stages={stages}

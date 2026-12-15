@@ -161,10 +161,15 @@ describe("SQL migration RLS coverage", () => {
     migrationsDir,
     "20261214070000_shalom_browser_jobs.sql",
   );
+  const contactsDocumentPath = path.join(
+    migrationsDir,
+    "20261215060000_contacts_document_number.sql",
+  );
   const sql = readFileSync(phase1Path, "utf8");
   const bootstrapSql = readFileSync(bootstrapPath, "utf8");
   const yapeSql = readFileSync(yapePath, "utf8");
   const shalomJobsSql = readFileSync(shalomJobsPath, "utf8");
+  const contactsDocumentSql = readFileSync(contactsDocumentPath, "utf8");
 
   const businessTables = [
     "contacts",
@@ -299,5 +304,17 @@ describe("SQL migration RLS coverage", () => {
     expect(shalomJobsSql).toMatch(/shalom_browser_jobs_insert_member/i);
     expect(shalomJobsSql).toMatch(/is_business_member/i);
     expect(shalomJobsSql).toMatch(/lead_id/i);
+  });
+
+  it("contacts document_number migration is additive (no RLS rewrite)", () => {
+    expect(contactsDocumentSql).toMatch(
+      /alter table public\.contacts/i,
+    );
+    expect(contactsDocumentSql).toMatch(
+      /add column if not exists document_number text/i,
+    );
+    expect(contactsDocumentSql).not.toMatch(/create table public\./i);
+    expect(contactsDocumentSql).not.toMatch(/create policy/i);
+    expect(contactsDocumentSql).not.toMatch(/enable row level security/i);
   });
 });

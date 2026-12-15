@@ -25,6 +25,7 @@ export async function createContactAction(
     name: String(formData.get("name") ?? ""),
     phoneE164: String(formData.get("phoneE164") ?? ""),
     email: String(formData.get("email") ?? ""),
+    documentNumber: String(formData.get("documentNumber") ?? ""),
   });
   if (!built.ok) {
     return { error: built.error };
@@ -57,6 +58,7 @@ export async function updateContactAction(
     name: String(formData.get("name") ?? ""),
     phoneE164: String(formData.get("phoneE164") ?? ""),
     email: String(formData.get("email") ?? ""),
+    documentNumber: String(formData.get("documentNumber") ?? ""),
   });
   if (!built.ok) {
     return { error: built.error };

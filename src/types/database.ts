@@ -36,6 +36,8 @@ export type ContactRow = {
   name: string;
   phone_e164: string | null;
   email: string | null;
+  /** DNI / CE / pasaporte; usado al encolar Shalom. */
+  document_number: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -172,6 +174,7 @@ export type Database = {
           id?: string;
           phone_e164?: string | null;
           email?: string | null;
+          document_number?: string | null;
           created_at?: string;
           updated_at?: string;
         }
