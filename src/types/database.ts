@@ -127,6 +127,31 @@ export type ShalomBrowserJobEventRow = {
   created_at: string;
 };
 
+export type MessageFlowMediaKind = "image" | "video";
+
+export type MessageFlowRow = {
+  id: string;
+  organization_id: string;
+  business_id: string;
+  name: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type MessageFlowStepRow = {
+  id: string;
+  organization_id: string;
+  business_id: string;
+  flow_id: string;
+  position: number;
+  body_text: string | null;
+  media_kind: MessageFlowMediaKind | null;
+  media_path: string | null;
+  media_mime: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 type TableDef<Row, Insert = Partial<Row> & Record<string, unknown>, Update = Partial<Row>> = {
   Row: Row;
   Insert: Insert;
@@ -254,6 +279,33 @@ export type Database = {
           created_at?: string;
         }
       >;
+      message_flows: TableDef<
+        MessageFlowRow,
+        {
+          organization_id: string;
+          business_id: string;
+          name: string;
+          id?: string;
+          created_at?: string;
+          updated_at?: string;
+        }
+      >;
+      message_flow_steps: TableDef<
+        MessageFlowStepRow,
+        {
+          organization_id: string;
+          business_id: string;
+          flow_id: string;
+          id?: string;
+          position?: number;
+          body_text?: string | null;
+          media_kind?: MessageFlowMediaKind | null;
+          media_path?: string | null;
+          media_mime?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        }
+      >;
     };
     Views: Record<string, never>;
     Functions: {
@@ -305,6 +357,10 @@ export type Database = {
           p_error?: string | null;
         };
         Returns: undefined;
+      };
+      message_flow_media_tenant_ok: {
+        Args: { object_name: string };
+        Returns: boolean;
       };
     };
     Enums: Record<string, never>;

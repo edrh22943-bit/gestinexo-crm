@@ -4,6 +4,7 @@ import { requireActiveMembership } from "@/lib/auth/membership";
 import { toUserFacingCrmError } from "@/lib/crm/errors";
 import { coerceLeadAmount } from "@/lib/leads/amount";
 import { isPaymentStatus } from "@/lib/leads/payment";
+import { loadSaleFlowOptions } from "@/lib/flows/list";
 import { isShalomJobStatus } from "@/lib/shalom/payload";
 import { createClient } from "@/lib/supabase/server";
 import { toTenantFilter } from "@/lib/tenant/scope";
@@ -59,7 +60,7 @@ export default async function LeadDetailPage({
   const filter = toTenantFilter(membership);
   const supabase = await createClient();
 
-  const [leadResult, contactsResult, stagesResult, jobResult] =
+  const [leadResult, contactsResult, stagesResult, jobResult, flowOptions] =
     await Promise.all([
       supabase
         .from("leads")
@@ -89,6 +90,7 @@ export default async function LeadDetailPage({
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle(),
+      loadSaleFlowOptions(supabase, filter),
     ]);
 
   if (leadResult.error) {
@@ -144,6 +146,8 @@ export default async function LeadDetailPage({
       stages={stages}
       pipelineId={lead.pipeline_id}
       latestShalomJob={latestShalomJob}
+      saleFlows={flowOptions.flows}
+      flowsSchemaMissing={flowOptions.schemaMissing}
     />
   );
 }

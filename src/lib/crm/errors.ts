@@ -40,7 +40,13 @@ const NOT_NULL_RE = /null value in column|not-null constraint/i;
 
 const CHECK_RE = /check constraint|violates check/i;
 
-export type CrmEntity = "contact" | "lead" | "stage" | "pipeline";
+export type CrmEntity =
+  | "contact"
+  | "lead"
+  | "stage"
+  | "pipeline"
+  | "flow"
+  | "flow_step";
 
 function entityLabel(entity: CrmEntity): string {
   switch (entity) {
@@ -50,6 +56,10 @@ function entityLabel(entity: CrmEntity): string {
       return "etapa";
     case "pipeline":
       return "embudo";
+    case "flow":
+      return "flujo";
+    case "flow_step":
+      return "paso";
     default:
       return "contacto";
   }
@@ -89,6 +99,9 @@ export function toUserFacingCrmError(
   }
 
   if (code === "23514" || CHECK_RE.test(raw)) {
+    if (entity === "flow_step") {
+      return "Cada paso necesita texto, una imagen o un video.";
+    }
     return `Los datos del ${label} no cumplen las reglas del negocio.`;
   }
 

@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { ContactDetail } from "@/components/contacts/contact-detail";
 import { requireActiveMembership } from "@/lib/auth/membership";
 import { toUserFacingCrmError } from "@/lib/crm/errors";
+import { loadSaleFlowOptions } from "@/lib/flows/list";
 import { coerceLeadAmount } from "@/lib/leads/amount";
 import { createClient } from "@/lib/supabase/server";
 import { toTenantFilter } from "@/lib/tenant/scope";
@@ -18,7 +19,7 @@ export default async function ContactDetailPage({
   const filter = toTenantFilter(membership);
   const supabase = await createClient();
 
-  const [contactResult, leadsResult, stagesResult] = await Promise.all([
+  const [contactResult, leadsResult, stagesResult, flowOptions] = await Promise.all([
     supabase
       .from("contacts")
       .select("*")
@@ -38,6 +39,7 @@ export default async function ContactDetailPage({
       .select("id, name")
       .eq("organization_id", filter.organization_id)
       .eq("business_id", filter.business_id),
+    loadSaleFlowOptions(supabase, filter),
   ]);
 
   if (contactResult.error) {
@@ -67,5 +69,12 @@ export default async function ContactDetailPage({
     stageName: stageNameById.get(lead.stage_id) ?? lead.stage_id,
   }));
 
-  return <ContactDetail contact={contactResult.data} leads={leads} />;
+  return (
+    <ContactDetail
+      contact={contactResult.data}
+      leads={leads}
+      saleFlows={flowOptions.flows}
+      flowsSchemaMissing={flowOptions.schemaMissing}
+    />
+  );
 }

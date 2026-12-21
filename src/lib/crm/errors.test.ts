@@ -52,4 +52,13 @@ describe("toUserFacingCrmError", () => {
       ),
     ).toMatch(/etapa con ese nombre/i);
   });
+
+  it("maps empty flow step check constraint", () => {
+    expect(
+      toUserFacingCrmError(
+        { code: "23514", message: "violates check constraint" },
+        "flow_step",
+      ),
+    ).toMatch(/texto, una imagen o un video/i);
+  });
 });

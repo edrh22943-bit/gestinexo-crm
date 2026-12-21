@@ -7,6 +7,10 @@ import {
   updateContactAction,
   type ContactActionState,
 } from "@/app/(dashboard)/contacts/actions";
+import {
+  SaleFlowLauncher,
+  type SaleFlowOption,
+} from "@/components/flows/sale-flow-launcher";
 import { formatLeadAmount } from "@/lib/leads/amount";
 import type { ContactRow as Contact, LeadRow as Lead } from "@/types/database";
 
@@ -20,9 +24,13 @@ export type ContactLeadSummary = {
 export function ContactDetail({
   contact,
   leads,
+  saleFlows,
+  flowsSchemaMissing,
 }: {
   contact: Contact;
   leads: ContactLeadSummary[];
+  saleFlows: SaleFlowOption[];
+  flowsSchemaMissing: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [state, formAction, pending] = useActionState(
@@ -43,6 +51,9 @@ export function ContactDetail({
         <Link href="/leads" className="gx-btn-secondary px-3 py-1.5 text-xs">
           Oportunidades
         </Link>
+        <a href="#flujos-mensajes" className="gx-btn-secondary px-3 py-1.5 text-xs">
+          Flujos
+        </a>
       </div>
 
       <div className="gx-panel p-5 sm:p-6">
@@ -247,6 +258,14 @@ export function ContactDetail({
           </ul>
         )}
       </section>
+
+      <div id="flujos-mensajes">
+        <SaleFlowLauncher
+          flows={saleFlows}
+          query={{ contactId: contact.id }}
+          schemaMissing={flowsSchemaMissing}
+        />
+      </div>
     </div>
   );
 }
