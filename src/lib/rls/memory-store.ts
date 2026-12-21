@@ -20,6 +20,22 @@ export type LeadRecord = {
   title: string;
 };
 
+export type MessageFlowRecord = {
+  id: string;
+  organization_id: string;
+  business_id: string;
+  name: string;
+};
+
+export type MessageFlowStepRecord = {
+  id: string;
+  organization_id: string;
+  business_id: string;
+  flow_id: string;
+  position: number;
+  body_text: string | null;
+};
+
 /**
  * In-memory store that applies the same membership gate as Postgres RLS.
  * Demonstrates Negocio A cannot read/modify Negocio B.
@@ -28,6 +44,8 @@ export class TenantMemoryStore {
   private memberships: Membership[] = [];
   private contacts = new Map<string, ContactRecord>();
   private leads = new Map<string, LeadRecord>();
+  private flows = new Map<string, MessageFlowRecord>();
+  private flowSteps = new Map<string, MessageFlowStepRecord>();
 
   seedMembership(membership: Membership): void {
     this.memberships.push(membership);
@@ -132,6 +150,85 @@ export class TenantMemoryStore {
     return { ok: true };
   }
 
+  listFlows(authUserId: string): MessageFlowRecord[] {
+    return [...this.flows.values()].filter((row) =>
+      canAccessBusinessRow(this.memberships, authUserId, row),
+    );
+  }
+
+  getFlow(authUserId: string, id: string): MessageFlowRecord | null {
+    const row = this.flows.get(id);
+    if (!row) return null;
+    return canAccessBusinessRow(this.memberships, authUserId, row) ? row : null;
+  }
+
+  insertFlow(
+    authUserId: string,
+    row: MessageFlowRecord,
+  ): { ok: true; row: MessageFlowRecord } | { ok: false; reason: "rls_denied" } {
+    if (!canAccessBusinessRow(this.memberships, authUserId, row)) {
+      return { ok: false, reason: "rls_denied" };
+    }
+    this.flows.set(row.id, row);
+    return { ok: true, row };
+  }
+
+  updateFlow(
+    authUserId: string,
+    id: string,
+    patch: Partial<Pick<MessageFlowRecord, "name">>,
+  ):
+    | { ok: true; row: MessageFlowRecord }
+    | { ok: false; reason: "rls_denied" | "not_found" } {
+    const existing = this.flows.get(id);
+    if (!existing) return { ok: false, reason: "not_found" };
+    if (!canAccessBusinessRow(this.memberships, authUserId, existing)) {
+      return { ok: false, reason: "rls_denied" };
+    }
+    const next = { ...existing, ...patch };
+    this.flows.set(id, next);
+    return { ok: true, row: next };
+  }
+
+  deleteFlow(
+    authUserId: string,
+    id: string,
+  ): { ok: true } | { ok: false; reason: "rls_denied" | "not_found" } {
+    const existing = this.flows.get(id);
+    if (!existing) return { ok: false, reason: "not_found" };
+    if (!canAccessBusinessRow(this.memberships, authUserId, existing)) {
+      return { ok: false, reason: "rls_denied" };
+    }
+    this.flows.delete(id);
+    for (const [stepId, step] of this.flowSteps) {
+      if (step.flow_id === id) this.flowSteps.delete(stepId);
+    }
+    return { ok: true };
+  }
+
+  listFlowSteps(authUserId: string, flowId: string): MessageFlowStepRecord[] {
+    return [...this.flowSteps.values()]
+      .filter(
+        (row) =>
+          row.flow_id === flowId &&
+          canAccessBusinessRow(this.memberships, authUserId, row),
+      )
+      .sort((a, b) => a.position - b.position);
+  }
+
+  insertFlowStep(
+    authUserId: string,
+    row: MessageFlowStepRecord,
+  ):
+    | { ok: true; row: MessageFlowStepRecord }
+    | { ok: false; reason: "rls_denied" } {
+    if (!canAccessBusinessRow(this.memberships, authUserId, row)) {
+      return { ok: false, reason: "rls_denied" };
+    }
+    this.flowSteps.set(row.id, row);
+    return { ok: true, row };
+  }
+
   /** Seed without RLS (simulates service-role / migration seed). */
   seedContactAsAdmin(row: ContactRecord): void {
     this.contacts.set(row.id, row);
@@ -139,6 +236,14 @@ export class TenantMemoryStore {
 
   seedLeadAsAdmin(row: LeadRecord): void {
     this.leads.set(row.id, row);
+  }
+
+  seedFlowAsAdmin(row: MessageFlowRecord): void {
+    this.flows.set(row.id, row);
+  }
+
+  seedFlowStepAsAdmin(row: MessageFlowStepRecord): void {
+    this.flowSteps.set(row.id, row);
   }
 
   isMember(

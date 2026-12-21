@@ -8,6 +8,10 @@ import {
   updateLeadAction,
   type LeadActionState,
 } from "@/app/(dashboard)/leads/actions";
+import {
+  SaleFlowLauncher,
+  type SaleFlowOption,
+} from "@/components/flows/sale-flow-launcher";
 import { coerceLeadAmount, formatLeadAmount } from "@/lib/leads/amount";
 import {
   computeBalanceDue,
@@ -32,6 +36,8 @@ export function LeadDetail({
   stages,
   pipelineId,
   latestShalomJob,
+  saleFlows,
+  flowsSchemaMissing,
 }: {
   lead: Lead;
   contactName: string;
@@ -41,6 +47,8 @@ export function LeadDetail({
   stages: LeadFormOption[];
   pipelineId: string;
   latestShalomJob: ShalomBrowserJobRow | null;
+  saleFlows: SaleFlowOption[];
+  flowsSchemaMissing: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [state, formAction, pending] = useActionState(updateLeadAction, initial);
@@ -67,6 +75,9 @@ export function LeadDetail({
         </Link>
         <a href="#envio-shalom" className="gx-btn-secondary px-3 py-1.5 text-xs">
           Envío Shalom
+        </a>
+        <a href="#flujos-mensajes" className="gx-btn-secondary px-3 py-1.5 text-xs">
+          Flujos
         </a>
       </div>
 
@@ -351,6 +362,14 @@ export function LeadDetail({
         contactDocumentNumber={contactDocumentNumber}
         latestJob={latestShalomJob}
       />
+
+      <div id="flujos-mensajes">
+        <SaleFlowLauncher
+          flows={saleFlows}
+          query={{ leadId: lead.id, contactId: lead.contact_id }}
+          schemaMissing={flowsSchemaMissing}
+        />
+      </div>
     </div>
   );
 }

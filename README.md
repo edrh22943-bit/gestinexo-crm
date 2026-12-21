@@ -68,8 +68,8 @@ Si Auth crea users pero el form falla: **Bootstrap** (service/secret key + RPC).
 1. Genera `.env.local` (`write-env.ps1` o copia `.env.example`) con URL + publishable/anon + secret/service_role.
 2. `npm install` y `npm run dev` → `http://localhost:3000`.
 3. `/register` con **email nuevo**. Si Auth pide confirm, confírmalo y entra en `/login`.
-4. Flujo demo: Dashboard (contadores) → Contactos → Oportunidades → Embudo (kanban: arrastrar o selector de etapa).
-5. Detalle: clic en un contacto u oportunidad (Ver) para editar / eliminar / cambiar etapa.
+4. Flujo demo: Dashboard (contadores) → Contactos → Oportunidades → Embudo (kanban: arrastrar o selector de etapa) → Flujos (mensajes de venta).
+5. Detalle: clic en un contacto u oportunidad (Ver) para editar / eliminar / cambiar etapa, o abrir un flujo desde ahí.
 6. Teléfono E.164 (ej. `+51987654321`).
 7. `npm test` y `npm run build`.
 
@@ -85,10 +85,13 @@ Orden local / remoto (SQL Editor o CLI; el agente no aplica remoto sin OK de Dan
 2. `20261209070000_bootstrap_new_tenant.sql`
 3. `20261214060000_yape_pipeline_payment_fields.sql`
 4. `20261214070000_shalom_browser_jobs.sql` — cola + RPCs del worker Shalom
+5. `20261215060000_contacts_document_number.sql` — DNI / documento en contactos
+6. `20261221080000_message_flows.sql` — flujos de mensajes + bucket privado `message-flow-media`
 
 Tras aplicar (2), en SQL Editor: `select proname from pg_proc where proname = 'bootstrap_new_tenant';` debe devolver una fila.
 Tras (4): `select proname from pg_proc where proname in ('claim_shalom_browser_jobs','complete_shalom_browser_job');` → 2 filas.
-En el proyecto `zmjszyfxitcdoxdmvtwh` la RPC bootstrap ya está aplicada; **(4) hay que aplicarla** para encolar envíos.
+Tras (6): `select tablename from pg_tables where tablename in ('message_flows','message_flow_steps');` → 2 filas; bucket `message-flow-media` en Storage.
+En el proyecto `zmjszyfxitcdoxdmvtwh` la RPC bootstrap ya está aplicada. **(6) hay que aplicarla** para usar Flujos (el agente no aplica remoto sin autorización).
 
 ## Estructura
 
@@ -98,7 +101,7 @@ src/
   proxy.ts              # refresh sesión + guards (Next 16)
   app/
     (auth)/             # login / registro
-    (dashboard)/        # dashboard, contactos, leads, embudo + detalles
+    (dashboard)/        # dashboard, contactos, leads, embudo, flujos + detalles
     api/webhooks/whatsapp/  # reservado: webhook WhatsApp
   components/
   lib/

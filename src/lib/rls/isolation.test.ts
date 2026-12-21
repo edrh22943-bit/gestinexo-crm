@@ -68,6 +68,26 @@ describe("multi-tenant isolation: Negocio A ↛ Negocio B", () => {
       contact_id: "contact_b",
       title: "Oportunidad B",
     });
+    store.seedFlowAsAdmin({
+      id: "flow_a",
+      organization_id: ORG_A,
+      business_id: BIZ_A,
+      name: "Flujo A",
+    });
+    store.seedFlowAsAdmin({
+      id: "flow_b",
+      organization_id: ORG_B,
+      business_id: BIZ_B,
+      name: "Flujo B",
+    });
+    store.seedFlowStepAsAdmin({
+      id: "step_b",
+      organization_id: ORG_B,
+      business_id: BIZ_B,
+      flow_id: "flow_b",
+      position: 0,
+      body_text: "Mensaje B",
+    });
     return store;
   }
 
@@ -138,6 +158,51 @@ describe("multi-tenant isolation: Negocio A ↛ Negocio B", () => {
       }),
     ).toEqual({ ok: false, reason: "rls_denied" });
   });
+
+  it("user A can only list flows of business A", () => {
+    const store = seedStore();
+    const rows = store.listFlows(USER_A);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.id).toBe("flow_a");
+  });
+
+  it("user A cannot read, update, or delete flows of business B", () => {
+    const store = seedStore();
+    expect(store.getFlow(USER_A, "flow_b")).toBeNull();
+    expect(store.updateFlow(USER_A, "flow_b", { name: "Hackeado" })).toEqual({
+      ok: false,
+      reason: "rls_denied",
+    });
+    expect(store.deleteFlow(USER_A, "flow_b")).toEqual({
+      ok: false,
+      reason: "rls_denied",
+    });
+    expect(store.getFlow(USER_B, "flow_b")?.name).toBe("Flujo B");
+  });
+
+  it("user A cannot insert a flow or step into business B", () => {
+    const store = seedStore();
+    expect(
+      store.insertFlow(USER_A, {
+        id: "flow_intrusion",
+        organization_id: ORG_B,
+        business_id: BIZ_B,
+        name: "Intrusión",
+      }),
+    ).toEqual({ ok: false, reason: "rls_denied" });
+    expect(
+      store.insertFlowStep(USER_A, {
+        id: "step_intrusion",
+        organization_id: ORG_B,
+        business_id: BIZ_B,
+        flow_id: "flow_b",
+        position: 1,
+        body_text: "x",
+      }),
+    ).toEqual({ ok: false, reason: "rls_denied" });
+    expect(store.listFlowSteps(USER_A, "flow_b")).toEqual([]);
+    expect(store.listFlowSteps(USER_B, "flow_b")).toHaveLength(1);
+  });
 });
 
 describe("SQL migration RLS coverage", () => {
@@ -165,11 +230,16 @@ describe("SQL migration RLS coverage", () => {
     migrationsDir,
     "20261215060000_contacts_document_number.sql",
   );
+  const messageFlowsPath = path.join(
+    migrationsDir,
+    "20261221080000_message_flows.sql",
+  );
   const sql = readFileSync(phase1Path, "utf8");
   const bootstrapSql = readFileSync(bootstrapPath, "utf8");
   const yapeSql = readFileSync(yapePath, "utf8");
   const shalomJobsSql = readFileSync(shalomJobsPath, "utf8");
   const contactsDocumentSql = readFileSync(contactsDocumentPath, "utf8");
+  const messageFlowsSql = readFileSync(messageFlowsPath, "utf8");
 
   const businessTables = [
     "contacts",
@@ -316,5 +386,47 @@ describe("SQL migration RLS coverage", () => {
     expect(contactsDocumentSql).not.toMatch(/create table public\./i);
     expect(contactsDocumentSql).not.toMatch(/create policy/i);
     expect(contactsDocumentSql).not.toMatch(/enable row level security/i);
+  });
+
+  it("message flows migration creates tables, RLS, and private storage bucket", () => {
+    expect(messageFlowsSql).toMatch(
+      /create table if not exists public\.message_flows/i,
+    );
+    expect(messageFlowsSql).toMatch(
+      /create table if not exists public\.message_flow_steps/i,
+    );
+    const flowsBlock = messageFlowsSql.split(
+      /create table if not exists public\.message_flows/,
+    )[1];
+    expect(flowsBlock).toBeTruthy();
+    const flowsUntilNext = flowsBlock!.split(/create table if not exists public\./)[0]!;
+    expect(flowsUntilNext).toMatch(/organization_id uuid not null/i);
+    expect(flowsUntilNext).toMatch(/business_id uuid not null/i);
+
+    const stepsBlock = messageFlowsSql.split(
+      /create table if not exists public\.message_flow_steps/,
+    )[1];
+    expect(stepsBlock).toBeTruthy();
+    const stepsUntilNext = stepsBlock!.split(/create index if not exists/)[0]!;
+    expect(stepsUntilNext).toMatch(/organization_id uuid not null/i);
+    expect(stepsUntilNext).toMatch(/business_id uuid not null/i);
+    expect(stepsUntilNext).toMatch(/media_kind/);
+    expect(stepsUntilNext).toMatch(/media_path/);
+
+    expect(messageFlowsSql).toMatch(
+      /alter table public\.message_flows enable row level security/i,
+    );
+    expect(messageFlowsSql).toMatch(
+      /alter table public\.message_flow_steps enable row level security/i,
+    );
+    expect(messageFlowsSql).toMatch(/message_flows_select_member/i);
+    expect(messageFlowsSql).toMatch(/message_flows_insert_member/i);
+    expect(messageFlowsSql).toMatch(/message_flow_steps_select_member/i);
+    expect(messageFlowsSql).toMatch(/message_flow_steps_delete_member/i);
+    expect(messageFlowsSql).toMatch(/is_business_member/i);
+    expect(messageFlowsSql).toMatch(/message-flow-media/);
+    expect(messageFlowsSql).toMatch(/message_flow_media_tenant_ok/i);
+    expect(messageFlowsSql).toMatch(/storage\.objects/i);
+    expect(messageFlowsSql).toMatch(/false,/);
   });
 });

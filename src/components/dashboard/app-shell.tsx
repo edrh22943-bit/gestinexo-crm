@@ -10,6 +10,7 @@ const links = [
   { href: "/contacts", label: "Contactos", icon: "◎" },
   { href: "/leads", label: "Oportunidades", icon: "◇" },
   { href: "/pipeline", label: "Embudo", icon: "▤" },
+  { href: "/flows", label: "Flujos", icon: "☰" },
 ] as const;
 
 function NavLinks({
