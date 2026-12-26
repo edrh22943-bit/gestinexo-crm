@@ -55,6 +55,9 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(redirectUrl);
   }
 
+  // /recuperar-contrasena, /nueva-contrasena and /auth/callback stay public:
+  // the email link creates a session before updateUser, so they must not
+  // bounce a logged-in recovery session to /dashboard.
   if (user && isAuthRoute) {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/dashboard";
