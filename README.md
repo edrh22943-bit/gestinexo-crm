@@ -54,7 +54,7 @@ Tras editar `.env.local`, reinicia `npm run dev` (Next no recarga env al vuelo).
 
 1. Regenera `.env.local` con `write-env.ps1` / `write-env.sh` (no `Set-Content` con listas/comas).
 2. URL exacta: `https://zmjszyfxitcdoxdmvtwh.supabase.co` (ref **20** chars). Typos frecuentes: `…vthw` (debe ser `vtwh`), falta una `i` en `…itcdox…`. El mensaje de config muestra *tienes X / esperado típico Y*.
-3. Dashboard: proyecto **Active**; Auth URL Site `http://localhost:3000` + Redirect `http://localhost:3000/**`.
+3. Dashboard: proyecto **Active**; Auth URL Site `http://localhost:3000` + Redirect `http://localhost:3000/**`. Si entras por IP LAN (p. ej. `http://192.168.18.87:3000`), añade también esa URL y `http://192.168.18.87:3000/**`.
 4. Email provider ON. Confirm email ON → confirma correo antes de `/login`.
 5. Migraciones: schema Fase 1 + `bootstrap_new_tenant` (RPC).
 6. Abre la Project URL en el navegador — debe resolver DNS (la app no bloquea por DNS lookup).
@@ -62,6 +62,8 @@ Tras editar `.env.local`, reinicia `npm run dev` (Next no recarga env al vuelo).
 Si Auth crea users pero el form falla: **Bootstrap** (service/secret key + RPC). Usa **email nuevo** si reintentaste mucho.
 
 `emailRedirectTo` → `/login` si hay Host; no desactivamos confirm email por código.
+
+Recuperar contraseña: `/login` → «Olvidé mi contraseña» → `/recuperar-contrasena` (`resetPasswordForEmail`) → correo → `/nueva-contrasena` (`updateUser`). El enlace vuelve a `{origen}/nueva-contrasena`; esa URL debe estar en Redirect URLs.
 
 ## Cómo probar (MVP comercial)
 
@@ -108,7 +110,7 @@ supabase/migrations/    # schema + RLS (Fase 1)
 src/
   proxy.ts              # refresh sesión + guards (Next 16)
   app/
-    (auth)/             # login / registro
+    (auth)/             # login / registro / recuperar contraseña
     (dashboard)/        # dashboard, contactos, leads, embudo, flujos, whatsapp
     api/webhooks/whatsapp/  # GET verify + POST mensajes Cloud API
   components/

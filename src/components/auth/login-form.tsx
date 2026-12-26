@@ -23,7 +23,15 @@ export function LoginForm({ nextPath }: { nextPath: string }) {
         />
       </label>
       <label className="flex flex-col gap-1.5 text-sm">
-        <span className="font-medium text-gx-ink">Contraseña</span>
+        <span className="flex items-center justify-between gap-3 font-medium text-gx-ink">
+          Contraseña
+          <Link
+            href="/recuperar-contrasena"
+            className="text-xs font-semibold text-gx-brand-deep underline-offset-2 hover:underline"
+          >
+            Olvidé mi contraseña
+          </Link>
+        </span>
         <input
           name="password"
           type="password"

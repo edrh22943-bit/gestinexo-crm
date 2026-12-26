@@ -3,6 +3,13 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { formatRegisterError, toUserFacingAuthError } from "@/lib/auth/errors";
+import {
+  isValidEmail,
+  PASSWORD_RESET_SENT_MESSAGE,
+  passwordResetRedirectTo,
+  toUserFacingPasswordResetError,
+  validateNewPassword,
+} from "@/lib/auth/recovery";
 import { getPublicSupabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import { bootstrapTenantForUser } from "@/lib/tenant/bootstrap";
@@ -134,6 +141,76 @@ export async function registerAction(
     };
   }
 
+  redirect("/dashboard");
+}
+
+export async function requestPasswordResetAction(
+  _prev: AuthActionState,
+  formData: FormData,
+): Promise<AuthActionState> {
+  const email = String(formData.get("email") ?? "").trim();
+
+  if (!email) {
+    return { error: "El email es obligatorio" };
+  }
+  if (!isValidEmail(email)) {
+    return { error: "Escribe un email válido" };
+  }
+
+  try {
+    getPublicSupabaseEnv();
+  } catch (e) {
+    return { error: formatRegisterError("env", e) };
+  }
+
+  try {
+    const origin = await requestOrigin();
+    const supabase = await createClient();
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      ...(origin ? { redirectTo: passwordResetRedirectTo(origin) } : {}),
+    });
+    if (error) {
+      return { error: toUserFacingPasswordResetError(error) };
+    }
+  } catch (e) {
+    return { error: toUserFacingPasswordResetError(e) };
+  }
+
+  return { success: PASSWORD_RESET_SENT_MESSAGE };
+}
+
+export async function updatePasswordAction(
+  _prev: AuthActionState,
+  formData: FormData,
+): Promise<AuthActionState> {
+  const password = String(formData.get("password") ?? "");
+  const confirm = String(formData.get("confirm") ?? "");
+  const validationError = validateNewPassword(password, confirm);
+  if (validationError) {
+    return { error: validationError };
+  }
+
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) {
+      return {
+        error:
+          "El enlace no es válido o ya expiró. Pide uno nuevo desde recuperar contraseña.",
+      };
+    }
+
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) {
+      return { error: toUserFacingPasswordResetError(error) };
+    }
+  } catch (e) {
+    return { error: toUserFacingPasswordResetError(e) };
+  }
+
+  // Outside try/catch: Next.js redirect() throws a special digest.
   redirect("/dashboard");
 }
 

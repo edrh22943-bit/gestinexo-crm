@@ -9,7 +9,7 @@ export const config = {
   matcher: [
     /*
      * Match all paths except static assets and image optimizer.
-     * Auth refresh + route guards for login/register/dashboard/CRM.
+     * Auth refresh + route guards for login/register/recovery/dashboard/CRM.
      */
     "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
