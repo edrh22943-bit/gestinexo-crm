@@ -50,13 +50,14 @@ export function FlowsPanel({ items }: { items: FlowListItem[] }) {
               <tr>
                 <th className="px-4 py-3 font-semibold">Nombre</th>
                 <th className="px-4 py-3 font-semibold">Pasos</th>
+                <th className="px-4 py-3 font-semibold">WhatsApp</th>
                 <th className="px-4 py-3 font-semibold text-right">Acciones</th>
               </tr>
             </thead>
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={3} className="px-4 py-10 text-center">
+                  <td colSpan={4} className="px-4 py-10 text-center">
                     {items.length === 0 ? (
                       <div className="mx-auto flex max-w-sm flex-col items-center gap-3">
                         <p className="text-sm text-gx-muted">
@@ -91,6 +92,9 @@ export function FlowsPanel({ items }: { items: FlowListItem[] }) {
                     </td>
                     <td className="px-4 py-3 text-sm text-gx-muted">
                       {stepCount}
+                    </td>
+                    <td className="px-4 py-3 text-sm text-gx-muted">
+                      {flow.is_active ? "Activo" : "—"}
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="flex justify-end gap-2">

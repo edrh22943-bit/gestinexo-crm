@@ -68,7 +68,7 @@ Si Auth crea users pero el form falla: **Bootstrap** (service/secret key + RPC).
 1. Genera `.env.local` (`write-env.ps1` o copia `.env.example`) con URL + publishable/anon + secret/service_role.
 2. `npm install` y `npm run dev` → `http://localhost:3000`.
 3. `/register` con **email nuevo**. Si Auth pide confirm, confírmalo y entra en `/login`.
-4. Flujo demo: Dashboard (contadores) → Contactos → Oportunidades → Embudo (kanban: arrastrar o selector de etapa) → Flujos (mensajes de venta).
+4. Flujo demo: Dashboard (contadores) → Contactos → Oportunidades → Embudo (kanban: arrastrar o selector de etapa) → Flujos (mensajes de venta) → WhatsApp (conversaciones y estado de conexión).
 5. Detalle: clic en un contacto u oportunidad (Ver) para editar / eliminar / cambiar etapa, o abrir un flujo desde ahí.
 6. Teléfono E.164 (ej. `+51987654321`).
 7. `npm test` y `npm run build`.
@@ -87,11 +87,19 @@ Orden local / remoto (SQL Editor o CLI; el agente no aplica remoto sin OK de Dan
 4. `20261214070000_shalom_browser_jobs.sql` — cola + RPCs del worker Shalom
 5. `20261215060000_contacts_document_number.sql` — DNI / documento en contactos
 6. `20261221080000_message_flows.sql` — flujos de mensajes + bucket privado `message-flow-media`
+7. `20261226050000_whatsapp_cloud_api.sql` — conversaciones, mensajes y flujo activo para Cloud API
 
 Tras aplicar (2), en SQL Editor: `select proname from pg_proc where proname = 'bootstrap_new_tenant';` debe devolver una fila.
 Tras (4): `select proname from pg_proc where proname in ('claim_shalom_browser_jobs','complete_shalom_browser_job');` → 2 filas.
 Tras (6): `select tablename from pg_tables where tablename in ('message_flows','message_flow_steps');` → 2 filas; bucket `message-flow-media` en Storage.
-En el proyecto `zmjszyfxitcdoxdmvtwh` la RPC bootstrap ya está aplicada. **(6) hay que aplicarla** para usar Flujos (el agente no aplica remoto sin autorización).
+Tras (7): `select tablename from pg_tables where tablename in ('whatsapp_connections','whatsapp_conversations','whatsapp_messages');` → 3 filas.
+En el proyecto `zmjszyfxitcdoxdmvtwh` la RPC bootstrap ya está aplicada. **(6) y (7) hay que aplicarlas** para Flujos y WhatsApp (el agente no aplica remoto sin autorización).
+
+## WhatsApp Cloud API
+
+Variables en `.env.local` (solo servidor): `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`.
+Webhook: `GET/POST /api/webhooks/whatsapp`. Meta exige una URL **pública HTTPS**; `localhost` no recibe eventos reales.
+En `/whatsapp` ves el estado (sin mostrar secretos) y las conversaciones. Activa un flujo en Flujos para la auto-respuesta de texto.
 
 ## Estructura
 
@@ -101,8 +109,8 @@ src/
   proxy.ts              # refresh sesión + guards (Next 16)
   app/
     (auth)/             # login / registro
-    (dashboard)/        # dashboard, contactos, leads, embudo, flujos + detalles
-    api/webhooks/whatsapp/  # reservado: webhook WhatsApp
+    (dashboard)/        # dashboard, contactos, leads, embudo, flujos, whatsapp
+    api/webhooks/whatsapp/  # GET verify + POST mensajes Cloud API
   components/
   lib/
     auth/               # sesión + membresía activa

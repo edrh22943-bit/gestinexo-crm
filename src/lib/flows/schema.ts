@@ -28,9 +28,9 @@ function rawCode(error: unknown): string | undefined {
 export function isMissingFlowsSchemaError(error: unknown): boolean {
   const raw = rawMessage(error);
   const code = rawCode(error);
-  if (code === "42P01" || code === "PGRST205") return true;
-  if (/message_flows|message_flow_steps|message-flow-media/i.test(raw)) {
-    return /does not exist|schema cache|Could not find|not found|Bucket/i.test(
+  if (code === "42P01" || code === "PGRST205" || code === "42703") return true;
+  if (/message_flows|message_flow_steps|message-flow-media|is_active/i.test(raw)) {
+    return /does not exist|schema cache|Could not find|not found|Bucket|column/i.test(
       raw,
     );
   }

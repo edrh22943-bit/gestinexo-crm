@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { SignOutButton } from "./sign-out-button";
 
 const links = [
@@ -11,6 +11,7 @@ const links = [
   { href: "/leads", label: "Oportunidades", icon: "◇" },
   { href: "/pipeline", label: "Embudo", icon: "▤" },
   { href: "/flows", label: "Flujos", icon: "☰" },
+  { href: "/whatsapp", label: "WhatsApp", icon: "◌" },
 ] as const;
 
 function NavLinks({
@@ -56,12 +57,9 @@ export function AppShell({
   userLabel: string;
   children: React.ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
   const pathname = usePathname();
-
-  useEffect(() => {
-    setOpen(false);
-  }, [pathname]);
+  const [menuPath, setMenuPath] = useState<string | null>(null);
+  const open = menuPath === pathname;
 
   return (
     <div className="min-h-screen bg-gx-surface lg:flex">
@@ -97,7 +95,9 @@ export function AppShell({
             className="gx-btn-secondary px-3 py-2"
             aria-expanded={open}
             aria-controls="mobile-sidebar"
-            onClick={() => setOpen((v) => !v)}
+            onClick={() =>
+              setMenuPath((current) => (current === pathname ? null : pathname))
+            }
           >
             Menú
           </button>
@@ -112,7 +112,7 @@ export function AppShell({
         {open ? (
           <div
             className="fixed inset-0 z-30 bg-gx-ink/40 lg:hidden"
-            onClick={() => setOpen(false)}
+            onClick={() => setMenuPath(null)}
             aria-hidden
           />
         ) : null}
@@ -135,13 +135,13 @@ export function AppShell({
             <button
               type="button"
               className="gx-btn-secondary px-3 py-1.5 text-xs"
-              onClick={() => setOpen(false)}
+              onClick={() => setMenuPath(null)}
             >
               Cerrar
             </button>
           </div>
           <div className="flex flex-1 flex-col gap-6 px-3 py-4">
-            <NavLinks onNavigate={() => setOpen(false)} />
+            <NavLinks onNavigate={() => setMenuPath(null)} />
             <div className="mt-auto rounded-xl border border-gx-line bg-gx-surface p-3">
               <p className="truncate text-sm font-semibold text-gx-ink">
                 {businessName}

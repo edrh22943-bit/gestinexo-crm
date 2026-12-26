@@ -46,7 +46,8 @@ export type CrmEntity =
   | "stage"
   | "pipeline"
   | "flow"
-  | "flow_step";
+  | "flow_step"
+  | "conversation";
 
 function entityLabel(entity: CrmEntity): string {
   switch (entity) {
@@ -60,6 +61,8 @@ function entityLabel(entity: CrmEntity): string {
       return "flujo";
     case "flow_step":
       return "paso";
+    case "conversation":
+      return "conversación";
     default:
       return "contacto";
   }

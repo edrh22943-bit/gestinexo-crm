@@ -7,8 +7,8 @@
 - [x] CRUD de contactos (con campos básicos: nombre, teléfono, email). (Fase 2)
 - [x] Embudos/etapas: seed al registro + tablero kanban + crear/renombrar etapa + mover oportunidad. (MVP comercial)
 - [x] CRUD de oportunidades (leads) vinculadas a contactos y etapas. (Fase 2)
-- [ ] Integración básica con WhatsApp: recibir webhook, enviar mensaje de texto.
-- [ ] Registro básico de mensajes enviados/recibidos (para el módulo de costos).
+- [x] Integración básica con WhatsApp: recibir webhook, enviar mensaje de texto.
+- [x] Registro básico de mensajes enviados/recibidos (para el módulo de costos).
 - [x] Dashboard: contactos, oportunidades abiertas y monto pipeline del negocio. (MVP comercial)
 - [x] Detalle usable de contacto y oportunidad (editar/eliminar/cambiar etapa). (MVP comercial)
 - [x] Diseño visual UI: sidebar, auth moderna, tablas, embudo kanban. (Fase 2.5 + MVP)

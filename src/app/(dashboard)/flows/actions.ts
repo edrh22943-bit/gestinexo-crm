@@ -136,6 +136,49 @@ export async function createFlowAction(
   redirect(`/flows/${data.id}`);
 }
 
+export async function setActiveFlowAction(
+  _prev: FlowActionState,
+  formData: FormData,
+): Promise<FlowActionState> {
+  const membership = await requireActiveMembership();
+  const id = String(formData.get("id") ?? "");
+  const activate = String(formData.get("activate") ?? "") === "1";
+  if (!id) return { error: "Flujo no válido" };
+
+  const filter = toTenantFilter(membership);
+  const supabase = await createClient();
+  const now = new Date().toISOString();
+
+  const { error: clearError } = await supabase
+    .from("message_flows")
+    .update({ is_active: false, updated_at: now })
+    .eq("organization_id", filter.organization_id)
+    .eq("business_id", filter.business_id)
+    .eq("is_active", true);
+
+  if (clearError) return { error: schemaOrCrmError(clearError, "flow") };
+
+  if (activate) {
+    const { data, error } = await supabase
+      .from("message_flows")
+      .update({ is_active: true, updated_at: now })
+      .eq("id", id)
+      .eq("organization_id", filter.organization_id)
+      .eq("business_id", filter.business_id)
+      .select("id");
+    if (error) return { error: schemaOrCrmError(error, "flow") };
+    if (!data?.length) return { error: "Flujo no encontrado o sin permiso" };
+  }
+
+  revalidateFlowPaths(id);
+  revalidatePath("/whatsapp");
+  return {
+    success: activate
+      ? "Este flujo responderá automáticamente por WhatsApp"
+      : "El flujo ya no responde automáticamente",
+  };
+}
+
 export async function updateFlowAction(
   _prev: FlowActionState,
   formData: FormData,
