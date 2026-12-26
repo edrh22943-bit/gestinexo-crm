@@ -45,8 +45,8 @@ export default async function FlowsPage() {
           Flujos
         </h1>
         <p className="mt-1 text-sm text-gx-muted">
-          Arma secuencias de venta para WhatsApp: textos, imágenes y videos en
-          orden. El CRM no envía los mensajes; copias y adjuntas tú.
+          Arma secuencias de venta: textos, imágenes y videos en orden. Activa
+          un flujo para que WhatsApp responda con el siguiente paso de texto.
         </p>
       </div>
 

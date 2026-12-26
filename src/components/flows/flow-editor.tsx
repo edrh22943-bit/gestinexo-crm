@@ -7,6 +7,7 @@ import {
   deleteFlowAction,
   deleteStepAction,
   moveStepAction,
+  setActiveFlowAction,
   updateFlowAction,
   updateStepAction,
   type FlowActionState,
@@ -192,6 +193,10 @@ export function FlowEditor({
     deleteFlowAction,
     initial,
   );
+  const [activeState, activeAction, activePending] = useActionState(
+    setActiveFlowAction,
+    initial,
+  );
   const [createState, createAction, createPending] = useActionState(
     createStepAction,
     initial,
@@ -243,6 +248,41 @@ export function FlowEditor({
         {nameState.success ? (
           <p className="mt-2 text-sm text-gx-brand-deep" role="status">
             {nameState.success}
+          </p>
+        ) : null}
+
+        <form action={activeAction} className="mt-4">
+          <input type="hidden" name="id" value={flow.id} />
+          <input
+            type="hidden"
+            name="activate"
+            value={flow.is_active ? "0" : "1"}
+          />
+          <button
+            type="submit"
+            disabled={activePending}
+            className={flow.is_active ? "gx-btn-secondary" : "gx-btn-primary"}
+          >
+            {activePending
+              ? "…"
+              : flow.is_active
+                ? "Dejar de responder por WhatsApp"
+                : "Usar este flujo para responder por WhatsApp"}
+          </button>
+          <p className="mt-2 text-sm text-gx-muted">
+            Solo un flujo puede estar activo. Al llegar un mensaje, el CRM envía
+            el siguiente paso de texto. Si el paso es solo imagen o video, se
+            salta.
+          </p>
+        </form>
+        {activeState.error ? (
+          <p className="mt-2 text-sm text-gx-danger" role="alert">
+            {activeState.error}
+          </p>
+        ) : null}
+        {activeState.success ? (
+          <p className="mt-2 text-sm text-gx-brand-deep" role="status">
+            {activeState.success}
           </p>
         ) : null}
 

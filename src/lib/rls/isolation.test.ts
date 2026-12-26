@@ -88,6 +88,25 @@ describe("multi-tenant isolation: Negocio A ↛ Negocio B", () => {
       position: 0,
       body_text: "Mensaje B",
     });
+    store.seedConversationAsAdmin({
+      id: "conv_a",
+      organization_id: ORG_A,
+      business_id: BIZ_A,
+      customer_wa_id: "51911111111",
+    });
+    store.seedConversationAsAdmin({
+      id: "conv_b",
+      organization_id: ORG_B,
+      business_id: BIZ_B,
+      customer_wa_id: "51922222222",
+    });
+    store.seedWhatsAppMessageAsAdmin({
+      id: "msg_b",
+      organization_id: ORG_B,
+      business_id: BIZ_B,
+      conversation_id: "conv_b",
+      body_text: "Hola B",
+    });
     return store;
   }
 
@@ -203,6 +222,33 @@ describe("multi-tenant isolation: Negocio A ↛ Negocio B", () => {
     expect(store.listFlowSteps(USER_A, "flow_b")).toEqual([]);
     expect(store.listFlowSteps(USER_B, "flow_b")).toHaveLength(1);
   });
+
+  it("user A cannot read or insert WhatsApp conversations of business B", () => {
+    const store = seedStore();
+    expect(store.listConversations(USER_A).map((row) => row.id)).toEqual([
+      "conv_a",
+    ]);
+    expect(store.getConversation(USER_A, "conv_b")).toBeNull();
+    expect(
+      store.insertConversation(USER_A, {
+        id: "conv_intrusion",
+        organization_id: ORG_B,
+        business_id: BIZ_B,
+        customer_wa_id: "51900000000",
+      }),
+    ).toEqual({ ok: false, reason: "rls_denied" });
+    expect(store.listWhatsAppMessages(USER_A, "conv_b")).toEqual([]);
+    expect(
+      store.insertWhatsAppMessage(USER_A, {
+        id: "msg_intrusion",
+        organization_id: ORG_B,
+        business_id: BIZ_B,
+        conversation_id: "conv_b",
+        body_text: "x",
+      }),
+    ).toEqual({ ok: false, reason: "rls_denied" });
+    expect(store.listWhatsAppMessages(USER_B, "conv_b")).toHaveLength(1);
+  });
 });
 
 describe("SQL migration RLS coverage", () => {
@@ -234,12 +280,17 @@ describe("SQL migration RLS coverage", () => {
     migrationsDir,
     "20261221080000_message_flows.sql",
   );
+  const whatsappPath = path.join(
+    migrationsDir,
+    "20261226050000_whatsapp_cloud_api.sql",
+  );
   const sql = readFileSync(phase1Path, "utf8");
   const bootstrapSql = readFileSync(bootstrapPath, "utf8");
   const yapeSql = readFileSync(yapePath, "utf8");
   const shalomJobsSql = readFileSync(shalomJobsPath, "utf8");
   const contactsDocumentSql = readFileSync(contactsDocumentPath, "utf8");
   const messageFlowsSql = readFileSync(messageFlowsPath, "utf8");
+  const whatsappSql = readFileSync(whatsappPath, "utf8");
 
   const businessTables = [
     "contacts",
@@ -428,5 +479,45 @@ describe("SQL migration RLS coverage", () => {
     expect(messageFlowsSql).toMatch(/message_flow_media_tenant_ok/i);
     expect(messageFlowsSql).toMatch(/storage\.objects/i);
     expect(messageFlowsSql).toMatch(/false,/);
+  });
+
+  it("WhatsApp Cloud API migration creates conversations, messages, RLS, and one active flow", () => {
+    expect(whatsappSql).toMatch(
+      /create table if not exists public\.whatsapp_connections/i,
+    );
+    expect(whatsappSql).toMatch(
+      /create table if not exists public\.whatsapp_conversations/i,
+    );
+    expect(whatsappSql).toMatch(
+      /create table if not exists public\.whatsapp_messages/i,
+    );
+    expect(whatsappSql).toMatch(/provider_message_id/i);
+    expect(whatsappSql).toMatch(/add column if not exists is_active boolean/i);
+    expect(whatsappSql).toMatch(
+      /alter table public\.whatsapp_connections enable row level security/i,
+    );
+    expect(whatsappSql).toMatch(
+      /alter table public\.whatsapp_conversations enable row level security/i,
+    );
+    expect(whatsappSql).toMatch(
+      /alter table public\.whatsapp_messages enable row level security/i,
+    );
+    expect(whatsappSql).toMatch(/whatsapp_conversations_select_member/i);
+    expect(whatsappSql).toMatch(/whatsapp_messages_insert_member/i);
+    expect(whatsappSql).toMatch(/is_business_member/i);
+
+    for (const table of [
+      "whatsapp_connections",
+      "whatsapp_conversations",
+      "whatsapp_messages",
+    ]) {
+      const block = whatsappSql.split(
+        new RegExp(`create table if not exists public\\.${table}`),
+      )[1];
+      expect(block).toBeTruthy();
+      const untilNext = block!.split(/create table if not exists public\./)[0]!;
+      expect(untilNext).toMatch(/organization_id uuid not null/i);
+      expect(untilNext).toMatch(/business_id uuid not null/i);
+    }
   });
 });

@@ -134,6 +134,8 @@ export type MessageFlowRow = {
   organization_id: string;
   business_id: string;
   name: string;
+  /** Un solo flujo activo por negocio responde automáticamente por WhatsApp. */
+  is_active: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -150,6 +152,56 @@ export type MessageFlowStepRow = {
   media_mime: string | null;
   created_at: string;
   updated_at: string;
+};
+
+export type WhatsAppConnectionRow = {
+  id: string;
+  organization_id: string;
+  business_id: string;
+  phone_number_id: string;
+  display_phone_number: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type WhatsAppConversationRow = {
+  id: string;
+  organization_id: string;
+  business_id: string;
+  contact_id: string | null;
+  customer_wa_id: string;
+  customer_phone_e164: string | null;
+  customer_name: string | null;
+  active_flow_id: string | null;
+  next_flow_step_index: number;
+  last_message_at: string | null;
+  last_message_preview: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type WhatsAppMessageDirection = "inbound" | "outbound";
+
+export type WhatsAppMessageStatus =
+  | "received"
+  | "sent"
+  | "delivered"
+  | "read"
+  | "failed";
+
+export type WhatsAppMessageRow = {
+  id: string;
+  organization_id: string;
+  business_id: string;
+  conversation_id: string;
+  contact_id: string | null;
+  direction: WhatsAppMessageDirection;
+  provider_message_id: string | null;
+  message_type: string;
+  body_text: string | null;
+  status: WhatsAppMessageStatus;
+  error_message: string | null;
+  created_at: string;
 };
 
 type TableDef<Row, Insert = Partial<Row> & Record<string, unknown>, Update = Partial<Row>> = {
@@ -286,6 +338,7 @@ export type Database = {
           business_id: string;
           name: string;
           id?: string;
+          is_active?: boolean;
           created_at?: string;
           updated_at?: string;
         }
@@ -304,6 +357,53 @@ export type Database = {
           media_mime?: string | null;
           created_at?: string;
           updated_at?: string;
+        }
+      >;
+      whatsapp_connections: TableDef<
+        WhatsAppConnectionRow,
+        {
+          organization_id: string;
+          business_id: string;
+          phone_number_id: string;
+          id?: string;
+          display_phone_number?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        }
+      >;
+      whatsapp_conversations: TableDef<
+        WhatsAppConversationRow,
+        {
+          organization_id: string;
+          business_id: string;
+          customer_wa_id: string;
+          id?: string;
+          contact_id?: string | null;
+          customer_phone_e164?: string | null;
+          customer_name?: string | null;
+          active_flow_id?: string | null;
+          next_flow_step_index?: number;
+          last_message_at?: string | null;
+          last_message_preview?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        }
+      >;
+      whatsapp_messages: TableDef<
+        WhatsAppMessageRow,
+        {
+          organization_id: string;
+          business_id: string;
+          conversation_id: string;
+          direction: WhatsAppMessageDirection;
+          id?: string;
+          contact_id?: string | null;
+          provider_message_id?: string | null;
+          message_type?: string;
+          body_text?: string | null;
+          status?: WhatsAppMessageStatus;
+          error_message?: string | null;
+          created_at?: string;
         }
       >;
     };

@@ -45,7 +45,8 @@ export async function updateSession(request: NextRequest) {
     pathname.startsWith("/contacts") ||
     pathname.startsWith("/leads") ||
     pathname.startsWith("/pipeline") ||
-    pathname.startsWith("/flows");
+    pathname.startsWith("/flows") ||
+    pathname.startsWith("/whatsapp");
 
   if (!user && isProtectedRoute) {
     const redirectUrl = request.nextUrl.clone();

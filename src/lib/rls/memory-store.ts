@@ -36,6 +36,21 @@ export type MessageFlowStepRecord = {
   body_text: string | null;
 };
 
+export type WhatsAppConversationRecord = {
+  id: string;
+  organization_id: string;
+  business_id: string;
+  customer_wa_id: string;
+};
+
+export type WhatsAppMessageRecord = {
+  id: string;
+  organization_id: string;
+  business_id: string;
+  conversation_id: string;
+  body_text: string | null;
+};
+
 /**
  * In-memory store that applies the same membership gate as Postgres RLS.
  * Demonstrates Negocio A cannot read/modify Negocio B.
@@ -46,6 +61,8 @@ export class TenantMemoryStore {
   private leads = new Map<string, LeadRecord>();
   private flows = new Map<string, MessageFlowRecord>();
   private flowSteps = new Map<string, MessageFlowStepRecord>();
+  private conversations = new Map<string, WhatsAppConversationRecord>();
+  private whatsappMessages = new Map<string, WhatsAppMessageRecord>();
 
   seedMembership(membership: Membership): void {
     this.memberships.push(membership);
@@ -216,6 +233,58 @@ export class TenantMemoryStore {
       .sort((a, b) => a.position - b.position);
   }
 
+  listConversations(authUserId: string): WhatsAppConversationRecord[] {
+    return [...this.conversations.values()].filter((row) =>
+      canAccessBusinessRow(this.memberships, authUserId, row),
+    );
+  }
+
+  getConversation(
+    authUserId: string,
+    id: string,
+  ): WhatsAppConversationRecord | null {
+    const row = this.conversations.get(id);
+    if (!row) return null;
+    return canAccessBusinessRow(this.memberships, authUserId, row) ? row : null;
+  }
+
+  insertConversation(
+    authUserId: string,
+    row: WhatsAppConversationRecord,
+  ):
+    | { ok: true; row: WhatsAppConversationRecord }
+    | { ok: false; reason: "rls_denied" } {
+    if (!canAccessBusinessRow(this.memberships, authUserId, row)) {
+      return { ok: false, reason: "rls_denied" };
+    }
+    this.conversations.set(row.id, row);
+    return { ok: true, row };
+  }
+
+  listWhatsAppMessages(
+    authUserId: string,
+    conversationId: string,
+  ): WhatsAppMessageRecord[] {
+    return [...this.whatsappMessages.values()].filter(
+      (row) =>
+        row.conversation_id === conversationId &&
+        canAccessBusinessRow(this.memberships, authUserId, row),
+    );
+  }
+
+  insertWhatsAppMessage(
+    authUserId: string,
+    row: WhatsAppMessageRecord,
+  ):
+    | { ok: true; row: WhatsAppMessageRecord }
+    | { ok: false; reason: "rls_denied" } {
+    if (!canAccessBusinessRow(this.memberships, authUserId, row)) {
+      return { ok: false, reason: "rls_denied" };
+    }
+    this.whatsappMessages.set(row.id, row);
+    return { ok: true, row };
+  }
+
   insertFlowStep(
     authUserId: string,
     row: MessageFlowStepRecord,
@@ -244,6 +313,14 @@ export class TenantMemoryStore {
 
   seedFlowStepAsAdmin(row: MessageFlowStepRecord): void {
     this.flowSteps.set(row.id, row);
+  }
+
+  seedConversationAsAdmin(row: WhatsAppConversationRecord): void {
+    this.conversations.set(row.id, row);
+  }
+
+  seedWhatsAppMessageAsAdmin(row: WhatsAppMessageRecord): void {
+    this.whatsappMessages.set(row.id, row);
   }
 
   isMember(
