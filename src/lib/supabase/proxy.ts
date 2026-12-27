@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { isPublicLegalPath } from "@/lib/auth/public-routes";
 import type { Database } from "@/types/database";
 
 /**
@@ -7,6 +8,13 @@ import type { Database } from "@/types/database";
  * Used from `src/proxy.ts` (Next.js 16 Proxy convention).
  */
 export async function updateSession(request: NextRequest) {
+  const pathname = request.nextUrl.pathname;
+
+  // Meta y visitantes anónimos deben poder abrir estas URLs sin sesión.
+  if (isPublicLegalPath(pathname)) {
+    return NextResponse.next({ request });
+  }
+
   let supabaseResponse = NextResponse.next({ request });
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -37,7 +45,6 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const pathname = request.nextUrl.pathname;
   const isAuthRoute =
     pathname.startsWith("/login") || pathname.startsWith("/register");
   const isProtectedRoute =
