@@ -9,6 +9,10 @@ import {
   readWhatsAppVerifyQuery,
   verifyWhatsAppWebhookGet,
 } from "./verify";
+import {
+  formatWhatsAppWebhookId,
+  logWhatsAppWebhook,
+} from "./webhook-log";
 
 export type SendTextFn = (input: {
   to: string;
@@ -73,6 +77,17 @@ export async function handleWhatsAppWebhookPost(input: {
   }
 
   const parsed = parseWhatsAppWebhookPayload(payload);
+  logWhatsAppWebhook(
+    `parsed messages=${parsed.messages.length} statuses=${parsed.statuses.length}`,
+  );
+
+  if (parsed.messages.length === 0) {
+    const statusPhoneNumberId =
+      parsed.statuses.find((row) => row.phoneNumberId)?.phoneNumberId ?? null;
+    logWhatsAppWebhook(
+      `skip reason=parser_no_messages messages=0 statuses=${parsed.statuses.length} phone_number_id=${formatWhatsAppWebhookId(statusPhoneNumberId)} tenant_resolved=false`,
+    );
+  }
 
   for (const status of parsed.statuses) {
     const mapped = mapProviderStatus(status.status);
@@ -87,14 +102,24 @@ export async function handleWhatsAppWebhookPost(input: {
     const already = await input.store.findMessageByProviderId(
       message.providerMessageId,
     );
-    if (already) continue;
+    if (already) {
+      logWhatsAppWebhook(
+        `skip reason=duplicate phone_number_id=${formatWhatsAppWebhookId(message.phoneNumberId)} tenant_resolved=unknown`,
+      );
+      continue;
+    }
 
     const tenant = await input.store.resolveTenant({
       phoneNumberId: message.phoneNumberId,
       displayPhoneNumber: message.displayPhoneNumber,
       configuredPhoneNumberId: input.env.phoneNumberId,
     });
-    if (!tenant) continue;
+    if (!tenant) {
+      logWhatsAppWebhook(
+        `skip reason=tenant_null phone_number_id=${formatWhatsAppWebhookId(message.phoneNumberId)} tenant_resolved=false`,
+      );
+      continue;
+    }
 
     const phoneE164 = whatsappWaIdToE164(message.fromWaId);
     const { contactId } = await input.store.upsertContact({
@@ -119,7 +144,16 @@ export async function handleWhatsAppWebhookPost(input: {
       messageType: message.messageType,
       bodyText: message.bodyText,
     });
-    if (!inbound.inserted) continue;
+    if (!inbound.inserted) {
+      logWhatsAppWebhook(
+        `skip reason=duplicate_insert phone_number_id=${formatWhatsAppWebhookId(message.phoneNumberId)} tenant_resolved=true`,
+      );
+      continue;
+    }
+
+    logWhatsAppWebhook(
+      `saved phone_number_id=${formatWhatsAppWebhookId(message.phoneNumberId)} tenant_resolved=true`,
+    );
 
     const active = await input.store.loadActiveFlow(tenant);
     const decision = decideFlowReply({

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { WHATSAPP_ADVISOR_FALLBACK_MESSAGE } from "./constants";
 import {
   FIXTURE_APP_SECRET,
@@ -13,6 +13,7 @@ import {
   handleWhatsAppWebhookGet,
   handleWhatsAppWebhookPost,
 } from "./webhook";
+import { WHATSAPP_WEBHOOK_LOG_PREFIX } from "./webhook-log";
 
 const configuredEnv = {
   appSecret: FIXTURE_APP_SECRET,
@@ -28,6 +29,14 @@ function signedPost(body: unknown, secret = FIXTURE_APP_SECRET) {
     signatureHeader: computeHubSignature256(rawBody, secret),
   };
 }
+
+function webhookLogLines(spy: ReturnType<typeof vi.spyOn>): string[] {
+  return spy.mock.calls.map((call) => String(call[0] ?? ""));
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("WhatsApp webhook GET verify", () => {
   it("returns the challenge when the token matches", () => {
@@ -202,5 +211,103 @@ describe("WhatsApp webhook POST", () => {
     });
     expect(result.status).toBe(200);
     expect(store.messages[0]?.status).toBe("delivered");
+  });
+
+  it("logs a saved inbound without changing the 200 EVENT_RECEIVED ack", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const store = new MemoryWhatsAppStore();
+    store.boundPhoneNumberId = FIXTURE_PHONE_NUMBER_ID;
+    const sendText = vi.fn(async () => ({
+      ok: true as const,
+      providerMessageId: "wamid.OUT",
+    }));
+
+    const result = await handleWhatsAppWebhookPost({
+      ...signedPost(inboundTextWebhookFixture),
+      env: configuredEnv,
+      store,
+      sendText,
+    });
+
+    expect(result).toEqual({ status: 200, body: "EVENT_RECEIVED" });
+    const lines = webhookLogLines(info);
+    expect(lines.some((line) => line.startsWith(WHATSAPP_WEBHOOK_LOG_PREFIX))).toBe(
+      true,
+    );
+    expect(lines).toContain(
+      `[whatsapp-webhook] saved phone_number_id=${FIXTURE_PHONE_NUMBER_ID} tenant_resolved=true`,
+    );
+    expect(lines.join("\n")).not.toContain("Hola, quiero lentes");
+    expect(lines.join("\n")).not.toContain(FIXTURE_APP_SECRET);
+    expect(lines.join("\n")).not.toContain("fixture-access-token");
+  });
+
+  it("logs a duplicate skip and still returns 200 EVENT_RECEIVED", async () => {
+    const store = new MemoryWhatsAppStore();
+    store.boundPhoneNumberId = FIXTURE_PHONE_NUMBER_ID;
+    const sendText = vi.fn(async () => ({
+      ok: true as const,
+      providerMessageId: "wamid.OUT",
+    }));
+    const signed = signedPost(inboundTextWebhookFixture);
+
+    await handleWhatsAppWebhookPost({
+      ...signed,
+      env: configuredEnv,
+      store,
+      sendText,
+    });
+
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const second = await handleWhatsAppWebhookPost({
+      ...signed,
+      env: configuredEnv,
+      store,
+      sendText,
+    });
+
+    expect(second).toEqual({ status: 200, body: "EVENT_RECEIVED" });
+    expect(webhookLogLines(info)).toContain(
+      `[whatsapp-webhook] skip reason=duplicate phone_number_id=${FIXTURE_PHONE_NUMBER_ID} tenant_resolved=unknown`,
+    );
+  });
+
+  it("logs tenant_null skip and still returns 200 EVENT_RECEIVED", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const store = new MemoryWhatsAppStore();
+    store.boundPhoneNumberId = FIXTURE_PHONE_NUMBER_ID;
+    store.tenant = null;
+    const sendText = vi.fn();
+
+    const result = await handleWhatsAppWebhookPost({
+      ...signedPost(inboundTextWebhookFixture),
+      env: configuredEnv,
+      store,
+      sendText,
+    });
+
+    expect(result).toEqual({ status: 200, body: "EVENT_RECEIVED" });
+    expect(store.messages).toHaveLength(0);
+    expect(sendText).not.toHaveBeenCalled();
+    expect(webhookLogLines(info)).toContain(
+      `[whatsapp-webhook] skip reason=tenant_null phone_number_id=${FIXTURE_PHONE_NUMBER_ID} tenant_resolved=false`,
+    );
+  });
+
+  it("logs parser_no_messages for a status-only webhook", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const store = new MemoryWhatsAppStore();
+
+    const result = await handleWhatsAppWebhookPost({
+      ...signedPost(inboundStatusWebhookFixture),
+      env: configuredEnv,
+      store,
+      sendText: vi.fn(),
+    });
+
+    expect(result).toEqual({ status: 200, body: "EVENT_RECEIVED" });
+    expect(webhookLogLines(info)).toContain(
+      `[whatsapp-webhook] skip reason=parser_no_messages messages=0 statuses=1 phone_number_id=${FIXTURE_PHONE_NUMBER_ID} tenant_resolved=false`,
+    );
   });
 });
