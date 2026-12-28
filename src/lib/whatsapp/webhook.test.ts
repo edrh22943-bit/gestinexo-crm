@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import { WHATSAPP_ADVISOR_FALLBACK_MESSAGE } from "./constants";
 import {
   FIXTURE_APP_SECRET,
   FIXTURE_PHONE_NUMBER_ID,
@@ -65,7 +64,7 @@ describe("WhatsApp webhook POST", () => {
     expect(sendText).not.toHaveBeenCalled();
   });
 
-  it("stores the inbound message and replies with the next flow step", async () => {
+  it("lee el mensaje y responde según el contexto, no el siguiente paso del flujo", async () => {
     const store = new MemoryWhatsAppStore();
     store.boundPhoneNumberId = FIXTURE_PHONE_NUMBER_ID;
     store.activeFlow = {
@@ -75,10 +74,13 @@ describe("WhatsApp webhook POST", () => {
         { position: 1, body_text: "Cuando pagues, envía el pantallazo." },
       ],
     };
-    const sendText = vi.fn(async () => ({
-      ok: true as const,
-      providerMessageId: "wamid.FIXTURE_OUTBOUND_1",
-    }));
+    const sendText = vi.fn(async (input: { to: string; body: string }) => {
+      void input;
+      return {
+        ok: true as const,
+        providerMessageId: "wamid.FIXTURE_OUTBOUND_1",
+      };
+    });
 
     const signed = signedPost(inboundTextWebhookFixture);
     const first = await handleWhatsAppWebhookPost({
@@ -92,17 +94,15 @@ describe("WhatsApp webhook POST", () => {
     expect(store.messages.filter((m) => m.direction === "inbound")).toHaveLength(
       1,
     );
-    expect(sendText).toHaveBeenCalledWith({
-      to: "51987654321",
-      body: "Hola, el adelanto Yape es S/ 20.",
-    });
-    expect(store.conversations.get("51987654321")?.nextFlowStepIndex).toBe(1);
+    const firstBody = sendText.mock.calls[0]?.[0]?.body as string;
+    expect(firstBody).toMatch(/lentes/i);
+    expect(firstBody).not.toBe("Hola, el adelanto Yape es S/ 20.");
 
     const secondPayload = structuredClone(inboundTextWebhookFixture);
     secondPayload.entry[0]!.changes[0]!.value.messages[0]!.id =
       "wamid.FIXTURE_INBOUND_2";
     secondPayload.entry[0]!.changes[0]!.value.messages[0]!.text.body =
-      "Ok, te pago";
+      "¿Cuánto cuestan?";
     const second = await handleWhatsAppWebhookPost({
       ...signedPost(secondPayload),
       env: configuredEnv,
@@ -110,10 +110,9 @@ describe("WhatsApp webhook POST", () => {
       sendText,
     });
     expect(second.status).toBe(200);
-    expect(sendText).toHaveBeenLastCalledWith({
-      to: "51987654321",
-      body: "Cuando pagues, envía el pantallazo.",
-    });
+    const secondBody = sendText.mock.calls[1]?.[0]?.body as string;
+    expect(secondBody).toMatch(/S\/\s*20|precio/i);
+    expect(secondBody).not.toBe("Cuando pagues, envía el pantallazo.");
   });
 
   it("is idempotent for the same provider message id", async () => {
@@ -144,13 +143,16 @@ describe("WhatsApp webhook POST", () => {
     expect(sendText).toHaveBeenCalledTimes(1);
   });
 
-  it("replies with the advisor fallback when there is no active flow", async () => {
+  it("responde con el tono de venta aunque no haya flujo activo", async () => {
     const store = new MemoryWhatsAppStore();
     store.boundPhoneNumberId = FIXTURE_PHONE_NUMBER_ID;
-    const sendText = vi.fn(async () => ({
-      ok: true as const,
-      providerMessageId: "wamid.OUT",
-    }));
+    const sendText = vi.fn(async (input: { to: string; body: string }) => {
+      void input;
+      return {
+        ok: true as const,
+        providerMessageId: "wamid.OUT",
+      };
+    });
 
     await handleWhatsAppWebhookPost({
       ...signedPost(inboundTextWebhookFixture),
@@ -159,10 +161,9 @@ describe("WhatsApp webhook POST", () => {
       sendText,
     });
 
-    expect(sendText).toHaveBeenCalledWith({
-      to: "51987654321",
-      body: WHATSAPP_ADVISOR_FALLBACK_MESSAGE,
-    });
+    const body = sendText.mock.calls[0]?.[0]?.body as string;
+    expect(body).toMatch(/lentes/i);
+    expect(body).not.toMatch(/Un asesor continuará/i);
   });
 
   it("skips signature checks when WHATSAPP_APP_SECRET is not configured", async () => {
@@ -192,6 +193,8 @@ describe("WhatsApp webhook POST", () => {
       bodyText: "hola",
       status: "sent",
       conversationId: "conv-1",
+      messageType: "text",
+      createdAt: "2026-12-28T18:00:00.000Z",
     });
 
     const result = await handleWhatsAppWebhookPost({

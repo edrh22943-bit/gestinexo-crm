@@ -101,7 +101,27 @@ En el proyecto `zmjszyfxitcdoxdmvtwh` la RPC bootstrap ya está aplicada. **(6) 
 
 Variables en `.env.local` (solo servidor): `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`.
 Webhook: `GET/POST /api/webhooks/whatsapp`. Meta exige una URL **pública HTTPS**; `localhost` no recibe eventos reales.
-En `/whatsapp` ves el estado (sin mostrar secretos) y las conversaciones. Activa un flujo en Flujos para la auto-respuesta de texto.
+En `/whatsapp` ves el estado (sin mostrar secretos) y las conversaciones.
+
+La respuesta automática **lee el mensaje del cliente y el historial**. No recorre los pasos del flujo uno por uno. Contesta en español sobre lentes, precio, ciudad, envío Shalom con pago a destino, datos (nombre, DNI, celular, agencia), adelanto, guía, saldo y clave.
+
+Si marcas un flujo como activo, sus textos se usan como oferta y precio. Las fotos y videos de ese flujo (o del flujo más reciente si no hay activo) se envían cuando el cliente pide pruebas o cuando no contesta. Sube JPG/PNG y MP4; WhatsApp no envía WEBP, GIF ni MOV.
+
+### Cómo probar la respuesta en local
+
+1. Deja `npm run dev` en marcha, con las variables de WhatsApp y Supabase en `.env.local`.
+2. En Meta el webhook debe apuntar a una URL HTTPS pública (túnel) hacia `/api/webhooks/whatsapp`.
+3. Desde el teléfono, escribe por ejemplo: `Hola, quiero lentes` o `¿Cuánto cuestan?` o `Arequipa`.
+4. La respuesta debe hablar de eso, no repetir un paso fijo ni «Un asesor continuará la conversación».
+5. Mira el hilo en `/whatsapp`.
+
+Recordatorio: si el cliente no escribe durante 10 minutos, el CRM manda un aviso corto. Si pasan otros 10 minutos, reenvía la oferta y las fotos o el video que hayas subido. Con `npm run dev` el servidor revisa solo cada 30 segundos.
+
+Para ver el recordatorio sin esperar 10 minutos, en local abre:
+
+`http://localhost:3000/api/whatsapp/follow-ups?forzar=1`
+
+Eso solo adelanta la espera en desarrollo. En producción el recordatorio respeta los 10 minutos.
 
 ## Estructura
 

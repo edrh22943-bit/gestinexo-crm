@@ -31,6 +31,48 @@ export function whatsappMessagesUrl(
   return `https://graph.facebook.com/${graphVersion}/${encodeURIComponent(phoneNumberId)}/messages`;
 }
 
+export function whatsappMediaUrl(
+  phoneNumberId: string,
+  graphVersion: string = WHATSAPP_GRAPH_API_VERSION,
+): string {
+  return `https://graph.facebook.com/${graphVersion}/${encodeURIComponent(phoneNumberId)}/media`;
+}
+
+/** WhatsApp Cloud API acepta JPEG/PNG e MP4 para imagen y video. */
+export function whatsappSupportedMediaMime(
+  kind: "image" | "video",
+  mime: string,
+): string | null {
+  const normalized = mime.trim().toLowerCase();
+  if (kind === "image" && (normalized === "image/jpeg" || normalized === "image/png")) {
+    return normalized;
+  }
+  if (kind === "video" && normalized === "video/mp4") {
+    return "video/mp4";
+  }
+  return null;
+}
+
+export function buildWhatsAppMediaPayload(input: {
+  to: string;
+  kind: "image" | "video";
+  mediaId: string;
+  caption?: string;
+}) {
+  const caption = input.caption?.trim();
+  const media =
+    caption && caption.length > 0
+      ? { id: input.mediaId, caption }
+      : { id: input.mediaId };
+  return {
+    messaging_product: "whatsapp" as const,
+    recipient_type: "individual" as const,
+    to: e164ToWhatsAppRecipient(input.to),
+    type: input.kind,
+    [input.kind]: media,
+  };
+}
+
 /**
  * Sends a text message through WhatsApp Cloud API.
  * `fetchImpl` is injectable so tests never call Meta.
@@ -67,22 +109,34 @@ export async function sendWhatsAppText(
     return { ok: false, error: message };
   }
 
-  let payload: unknown = null;
-  try {
-    payload = await response.json();
-  } catch {
-    payload = null;
-  }
+  return readGraphSendResult(response);
+}
 
+async function readGraphJson(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+
+function graphErrorMessage(payload: unknown, status: number): string {
+  const errObj =
+    payload && typeof payload === "object" && "error" in payload
+      ? (payload as { error?: { message?: string } }).error
+      : undefined;
+  return errObj?.message || `Cloud API HTTP ${status}`;
+}
+
+async function readGraphSendResult(
+  response: Response,
+): Promise<SendWhatsAppTextResult> {
+  const payload = await readGraphJson(response);
   if (!response.ok) {
-    const errObj =
-      payload && typeof payload === "object" && "error" in payload
-        ? (payload as { error?: { message?: string } }).error
-        : undefined;
     return {
       ok: false,
       status: response.status,
-      error: errObj?.message || `Cloud API HTTP ${response.status}`,
+      error: graphErrorMessage(payload, response.status),
     };
   }
 
@@ -98,4 +152,143 @@ export async function sendWhatsAppText(
     ok: true,
     providerMessageId: messages[0]?.id ?? null,
   };
+}
+
+export type UploadWhatsAppMediaInput = {
+  bytes: Uint8Array;
+  mime: string;
+  filename: string;
+  accessToken: string;
+  phoneNumberId: string;
+  fetchImpl?: typeof fetch;
+  graphVersion?: string;
+};
+
+export async function uploadWhatsAppMedia(
+  input: UploadWhatsAppMediaInput,
+): Promise<{ ok: true; mediaId: string } | { ok: false; error: string; status?: number }> {
+  if (input.bytes.byteLength === 0) {
+    return { ok: false, error: "El archivo está vacío" };
+  }
+
+  const fetchImpl = input.fetchImpl ?? fetch;
+  const url = whatsappMediaUrl(
+    input.phoneNumberId,
+    input.graphVersion ?? WHATSAPP_GRAPH_API_VERSION,
+  );
+  const form = new FormData();
+  form.append("messaging_product", "whatsapp");
+  form.append("type", input.mime);
+  form.append(
+    "file",
+    new Blob([Buffer.from(input.bytes)], { type: input.mime }),
+    input.filename,
+  );
+
+  let response: Response;
+  try {
+    response = await fetchImpl(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${input.accessToken}`,
+      },
+      body: form,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Error de red";
+    return { ok: false, error: message };
+  }
+
+  const payload = await readGraphJson(response);
+  if (!response.ok) {
+    return {
+      ok: false,
+      status: response.status,
+      error: graphErrorMessage(payload, response.status),
+    };
+  }
+
+  const mediaId =
+    payload &&
+    typeof payload === "object" &&
+    "id" in payload &&
+    typeof (payload as { id: unknown }).id === "string"
+      ? (payload as { id: string }).id
+      : null;
+  if (!mediaId) {
+    return { ok: false, error: "Cloud API no devolvió el id del archivo" };
+  }
+  return { ok: true, mediaId };
+}
+
+export type SendWhatsAppMediaInput = {
+  to: string;
+  kind: "image" | "video";
+  bytes: Uint8Array;
+  mime: string;
+  filename: string;
+  caption?: string;
+  accessToken: string;
+  phoneNumberId: string;
+  fetchImpl?: typeof fetch;
+  graphVersion?: string;
+};
+
+/**
+ * Sube el archivo a Meta y lo envía como imagen o video.
+ */
+export async function sendWhatsAppMedia(
+  input: SendWhatsAppMediaInput,
+): Promise<SendWhatsAppTextResult> {
+  const mime = whatsappSupportedMediaMime(input.kind, input.mime);
+  if (!mime) {
+    return {
+      ok: false,
+      error:
+        input.kind === "image"
+          ? "WhatsApp solo envía imágenes JPG o PNG"
+          : "WhatsApp solo envía videos MP4",
+    };
+  }
+
+  const uploaded = await uploadWhatsAppMedia({
+    bytes: input.bytes,
+    mime,
+    filename: input.filename,
+    accessToken: input.accessToken,
+    phoneNumberId: input.phoneNumberId,
+    fetchImpl: input.fetchImpl,
+    graphVersion: input.graphVersion,
+  });
+  if (!uploaded.ok) return uploaded;
+
+  const fetchImpl = input.fetchImpl ?? fetch;
+  const url = whatsappMessagesUrl(
+    input.phoneNumberId,
+    input.graphVersion ?? WHATSAPP_GRAPH_API_VERSION,
+  );
+
+  let response: Response;
+  try {
+    response = await fetchImpl(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${input.accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(
+        buildWhatsAppMediaPayload({
+          to: input.to,
+          kind: input.kind,
+          mediaId: uploaded.mediaId,
+          caption: input.caption,
+        }),
+      ),
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Error de red";
+    return { ok: false, error: message };
+  }
+
+  return readGraphSendResult(response);
 }

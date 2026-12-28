@@ -13,9 +13,8 @@ export type FlowReplyDecision = {
 };
 
 /**
- * Picks the next text step of the active sales flow.
- * Media-only steps are skipped (this PR sends text only).
- * If there is no active flow or no remaining text, returns the advisor fallback.
+ * Conservado para tests del flujo de pasos. El webhook ya no lo usa:
+ * la respuesta automática lee el mensaje del cliente (`decideSalesReply`).
  */
 export function decideFlowReply(input: {
   activeFlowId: string | null;

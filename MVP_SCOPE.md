@@ -7,7 +7,7 @@
 - [x] CRUD de contactos (con campos básicos: nombre, teléfono, email). (Fase 2)
 - [x] Embudos/etapas: seed al registro + tablero kanban + crear/renombrar etapa + mover oportunidad. (MVP comercial)
 - [x] CRUD de oportunidades (leads) vinculadas a contactos y etapas. (Fase 2)
-- [x] Integración básica con WhatsApp: recibir webhook, enviar mensaje de texto.
+- [x] Integración básica con WhatsApp: recibir webhook, enviar texto, imagen y video; respuesta según el mensaje del cliente.
 - [x] Registro básico de mensajes enviados/recibidos (para el módulo de costos).
 - [x] Dashboard: contactos, oportunidades abiertas y monto pipeline del negocio. (MVP comercial)
 - [x] Detalle usable de contacto y oportunidad (editar/eliminar/cambiar etapa). (MVP comercial)
@@ -15,7 +15,7 @@
 - [x] Encolar envío Shalom (job Supabase) desde detalle de oportunidad + editar guía/clave/tracking. (MVP Shalom)
 
 ## Lo que NO está incluido (no construir todavía)
-- ❌ Inteligencia Artificial (asistente, clasificación, resúmenes).
+- ❌ Inteligencia Artificial con modelo externo (LLM). La respuesta de WhatsApp usa el mensaje y el historial con reglas de venta.
 - ❌ Automatizaciones avanzadas (reglas condicionales).
 - ❌ Integración con Meta Ads / Facebook Lead Ads.
 - ❌ SaaS self-service (pagos, suscripciones, facturación SUNAT).

@@ -1,0 +1,478 @@
+/**
+ * Respuesta de venta por WhatsApp: lee el mensaje del cliente y el historial.
+ * No recorre pasos fijos de un flujo.
+ */
+
+export type SalesTurn = {
+  direction: "inbound" | "outbound";
+  messageType: string;
+  bodyText: string | null;
+};
+
+export type SalesLeadContext = {
+  amount: number | null;
+  depositAmount: number | null;
+  paymentStatus: string | null;
+  shalomGuide: string | null;
+  shalomKey: string | null;
+  shalomTracking: string | null;
+  stageName: string | null;
+};
+
+export type SalesContactContext = {
+  name: string | null;
+  documentNumber: string | null;
+  phoneE164: string | null;
+};
+
+export type SalesFlowKnowledge = {
+  texts: string[];
+  priceHints: string[];
+};
+
+export type SalesReplyInput = {
+  inboundText: string | null;
+  inboundType: string;
+  history: SalesTurn[];
+  contact: SalesContactContext;
+  lead: SalesLeadContext | null;
+  flow: SalesFlowKnowledge | null;
+};
+
+export type SalesReplyDecision = {
+  body: string;
+  sendTrustMedia: boolean;
+};
+
+const DEFAULT_DEPOSIT_SOLES = 20;
+
+const PERU_CITIES = [
+  "lima",
+  "arequipa",
+  "trujillo",
+  "chiclayo",
+  "piura",
+  "cusco",
+  "cuzco",
+  "iquitos",
+  "huancayo",
+  "tacna",
+  "pucallpa",
+  "ica",
+  "juliaca",
+  "cajamarca",
+  "chimbote",
+  "ayacucho",
+  "puno",
+  "tarapoto",
+  "huanuco",
+  "sullana",
+  "chincha",
+  "huaraz",
+  "tumbes",
+  "moquegua",
+  "ilo",
+  "abancay",
+  "puerto maldonado",
+  "moyobamba",
+  "cerro de pasco",
+  "huacho",
+  "barranca",
+  "canete",
+  "callao",
+];
+
+export function normalizeSalesText(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function inboundBlob(input: SalesReplyInput): string {
+  const parts = [
+    ...input.history
+      .filter((turn) => turn.direction === "inbound")
+      .map((turn) => turn.bodyText ?? ""),
+    input.inboundText ?? "",
+  ];
+  return parts.join(" \n ");
+}
+
+function outboundBlob(history: SalesTurn[]): string {
+  return history
+    .filter((turn) => turn.direction === "outbound")
+    .map((turn) => turn.bodyText ?? "")
+    .join(" \n ");
+}
+
+function extractPriceHints(texts: string[]): string[] {
+  const found = new Set<string>();
+  for (const text of texts) {
+    const matches = text.match(/s\/\s*\.?\s*\d+(?:[.,]\d+)?/gi) ?? [];
+    for (const match of matches) found.add(match.replace(/\s+/g, ""));
+  }
+  return [...found];
+}
+
+export function flowKnowledgeFromTexts(texts: string[]): SalesFlowKnowledge {
+  const cleaned = texts.map((text) => text.trim()).filter(Boolean);
+  return { texts: cleaned, priceHints: extractPriceHints(cleaned) };
+}
+
+function extractCity(text: string): string | null {
+  const normalized = normalizeSalesText(text);
+  const labeled = normalized.match(
+    /(?:soy de|vivo en|estoy en|envio a|enviar a|mandar a|ciudad de|para)\s+([a-z ]{3,30})/,
+  );
+  if (labeled?.[1]) {
+    const candidate = labeled[1].trim();
+    const known = PERU_CITIES.find(
+      (city) => candidate === city || candidate.startsWith(`${city} `),
+    );
+    if (known) return titleCity(known);
+    if (candidate.split(" ").length <= 3) return titleCity(candidate);
+  }
+  for (const city of PERU_CITIES) {
+    const pattern = new RegExp(`(?:^|\\b)${city}(?:\\b|$)`);
+    if (pattern.test(normalized) && normalized.split(" ").length <= 6) {
+      return titleCity(city);
+    }
+  }
+  return null;
+}
+
+function titleCity(value: string): string {
+  return value
+    .split(" ")
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+function extractDni(text: string): string | null {
+  const match = text.match(/\b(\d{8})\b/);
+  return match?.[1] ?? null;
+}
+
+function extractPhone(text: string): string | null {
+  const match = text.replace(/\s+/g, "").match(/(?:\+?51)?(9\d{8})/);
+  return match?.[1] ?? null;
+}
+
+function extractName(text: string): string | null {
+  const match = text.match(
+    /(?:me llamo|mi nombre es|soy)\s+([A-Za-zÁÉÍÓÚáéíóúÑñ ]{2,40})/i,
+  );
+  if (!match?.[1]) return null;
+  const name = match[1].trim();
+  const normalized = normalizeSalesText(name);
+  if (PERU_CITIES.includes(normalized) || normalized.startsWith("de ")) {
+    return null;
+  }
+  return name;
+}
+
+function extractAgency(text: string): string | null {
+  const match = text.match(
+    /(?:agencia|shalom)\s+([A-Za-zÁÉÍÓÚáéíóúÑñ0-9 ./-]{2,40})/i,
+  );
+  return match?.[1]?.trim() ?? null;
+}
+
+function usableContactName(name: string | null): string | null {
+  if (!name) return null;
+  if (/^whatsapp\s/i.test(name)) return null;
+  return name;
+}
+
+type SalesFacts = {
+  city: string | null;
+  dni: string | null;
+  phone: string | null;
+  name: string | null;
+  agency: string | null;
+  sentImage: boolean;
+  askedPrice: boolean;
+};
+
+function collectFacts(input: SalesReplyInput): SalesFacts {
+  const blob = inboundBlob(input);
+  const historyHasImage = input.history.some(
+    (turn) =>
+      turn.direction === "inbound" &&
+      (turn.messageType === "image" ||
+        (turn.bodyText ?? "").toLowerCase().includes("[imagen]")),
+  );
+  return {
+    city: extractCity(blob),
+    dni: input.contact.documentNumber || extractDni(blob),
+    phone: input.contact.phoneE164 || extractPhone(blob),
+    name: usableContactName(input.contact.name) || extractName(blob),
+    agency: extractAgency(blob),
+    sentImage:
+      input.inboundType === "image" ||
+      historyHasImage ||
+      (input.inboundText ?? "").toLowerCase().includes("[imagen]"),
+    askedPrice: /precio|cuanto|cuesta|costo|vale|oferta/.test(
+      normalizeSalesText(blob),
+    ),
+  };
+}
+
+function priceLine(input: SalesReplyInput): string {
+  if (input.lead?.amount != null) {
+    return `El precio de tu pedido queda en S/ ${formatSoles(input.lead.amount)}.`;
+  }
+  const hints = input.flow?.priceHints ?? [];
+  if (hints.length > 0) {
+    return `Según la oferta actual, el precio está en ${hints.slice(0, 3).join(", ")}.`;
+  }
+  const flowPriceText = (input.flow?.texts ?? []).find((text) =>
+    /precio|s\//i.test(text),
+  );
+  if (flowPriceText) return flowPriceText;
+  return "El precio depende del modelo. Dime cuál te interesa y te confirmo el monto exacto.";
+}
+
+function formatSoles(value: number): string {
+  return Number.isInteger(value) ? String(value) : value.toFixed(2);
+}
+
+function depositAmount(input: SalesReplyInput): number {
+  if (input.lead?.depositAmount != null && input.lead.depositAmount > 0) {
+    return input.lead.depositAmount;
+  }
+  return DEFAULT_DEPOSIT_SOLES;
+}
+
+function missingDataLine(facts: SalesFacts): string | null {
+  const missing: string[] = [];
+  if (!facts.name) missing.push("nombre completo");
+  if (!facts.dni) missing.push("DNI");
+  if (!facts.phone) missing.push("celular");
+  if (!facts.agency) missing.push("agencia Shalom");
+  if (missing.length === 0) return null;
+  return `Para el envío necesito ${missing.join(", ")}.`;
+}
+
+function matches(text: string, pattern: RegExp): boolean {
+  return pattern.test(normalizeSalesText(text));
+}
+
+/**
+ * Elige una respuesta en español según lo que escribió el cliente.
+ */
+export function decideSalesReply(input: SalesReplyInput): SalesReplyDecision {
+  const text = (input.inboundText ?? "").trim();
+  const facts = collectFacts(input);
+  const lead = input.lead;
+  const outbound = normalizeSalesText(outboundBlob(input.history));
+
+  if (lead?.paymentStatus === "pagado" && lead.shalomKey) {
+    if (matches(text, /clave|recoger|recojo|retiro/)) {
+      return {
+        body: `Tu clave de recojo es ${lead.shalomKey}. Con eso retiras el paquete en la agencia Shalom.`,
+        sendTrustMedia: false,
+      };
+    }
+  }
+
+  if (
+    (lead?.shalomGuide || lead?.shalomTracking) &&
+    matches(text, /guia|tracking|donde esta|cuando llega|ya salio|envio/)
+  ) {
+    const guide = lead.shalomGuide ? `Guía: ${lead.shalomGuide}.` : "";
+    const tracking = lead.shalomTracking
+      ? ` Seguimiento: ${lead.shalomTracking}.`
+      : "";
+    return {
+      body: `Tu pedido ya está en camino por Shalom. ${guide}${tracking}`.trim(),
+      sendTrustMedia: false,
+    };
+  }
+
+  if (input.inboundType === "image" || matches(text, /\[imagen\]|pantallazo|ya pague|ya deposite|comprobante/)) {
+    if (lead?.paymentStatus === "adelanto_ok" || lead?.paymentStatus === "saldo_pendiente") {
+      return {
+        body: "Recibí el pantallazo del saldo. Lo reviso y, cuando esté confirmado, te envío la clave de recojo.",
+        sendTrustMedia: false,
+      };
+    }
+    return {
+      body: "Recibí el pantallazo. Lo reviso para confirmar el adelanto. Si falta algún dato, mándame nombre, DNI, celular y agencia Shalom.",
+      sendTrustMedia: false,
+    };
+  }
+
+  if (matches(text, /foto|fotos|video|videos|confianza|son reales|como se ven/)) {
+    return {
+      body: "Claro. Te envío fotos y video de confianza de pedidos reales, si ya están cargados. Si quieres, dime el modelo o a qué ciudad lo enviamos.",
+      sendTrustMedia: true,
+    };
+  }
+
+  if (matches(text, /precio|cuanto|cuesta|costo|vale|oferta/)) {
+    const cityBit = facts.city
+      ? ` El envío a ${facts.city} va por Shalom y el flete se paga a destino.`
+      : " El envío es por Shalom a todo el Perú y se paga a destino.";
+    return {
+      body: `${priceLine(input)}${cityBit} Si te parece, te indico el adelanto para separarlo.`,
+      sendTrustMedia: false,
+    };
+  }
+
+  if (matches(text, /ciudad|envio|enviar|llega|shalom|provincia|flete|destino/)) {
+    if (facts.city) {
+      const missing = missingDataLine(facts);
+      return {
+        body: `Perfecto, enviamos a ${facts.city} por Shalom. El pago del envío es a destino, en la agencia. ${missing ?? "Ya tengo tus datos; el siguiente paso es el adelanto."}`.trim(),
+        sendTrustMedia: false,
+      };
+    }
+    return {
+      body: "Enviamos por Shalom a todo el Perú. El cliente paga el flete a destino, al recoger. ¿A qué ciudad te lo mando?",
+      sendTrustMedia: false,
+    };
+  }
+
+  if (matches(text, /yape|adelanto|sena|deposito|como pago|pagar|\bpago\b|te pago/)) {
+    const amount = depositAmount(input);
+    return {
+      body: `Para separar el pedido el adelanto es de S/ ${formatSoles(amount)} por Yape. Cuando pagues, envíame el pantallazo por aquí. El saldo se paga cuando llega a tu ciudad.`,
+      sendTrustMedia: false,
+    };
+  }
+
+  if (matches(text, /saldo|el resto|cuanto falta|falta pagar/)) {
+    if (lead?.amount != null) {
+      const balance =
+        Math.round((lead.amount - (lead.depositAmount ?? 0)) * 100) / 100;
+      return {
+        body: `Cuando el paquete llegue a tu ciudad, el saldo es S/ ${formatSoles(balance)}. Después de ese pago te envío la clave de recojo.`,
+        sendTrustMedia: false,
+      };
+    }
+    return {
+      body: "El saldo se paga cuando el pedido llega a tu ciudad. Luego te envío la clave para recoger en Shalom.",
+      sendTrustMedia: false,
+    };
+  }
+
+  if (matches(text, /clave|recoger|recojo/)) {
+    if (lead?.shalomKey && lead.paymentStatus === "pagado") {
+      return {
+        body: `Tu clave de recojo es ${lead.shalomKey}.`,
+        sendTrustMedia: false,
+      };
+    }
+    return {
+      body: "La clave de recojo te la envío cuando el saldo esté pagado, al llegar el paquete a tu ciudad.",
+      sendTrustMedia: false,
+    };
+  }
+
+  if (matches(text, /guia|tracking/)) {
+    if (lead?.shalomGuide) {
+      return {
+        body: `Tu guía Shalom es ${lead.shalomGuide}.`,
+        sendTrustMedia: false,
+      };
+    }
+    return {
+      body: "Cuando despachemos el pedido te paso la guía Shalom por aquí.",
+      sendTrustMedia: false,
+    };
+  }
+
+  const providedData =
+    extractDni(text) ||
+    extractName(text) ||
+    extractAgency(text) ||
+    (extractPhone(text) && /\d{8,}/.test(text));
+  if (providedData) {
+    const missing = missingDataLine(facts);
+    if (missing) {
+      return {
+        body: `Gracias, ya anoté lo que enviaste. ${missing}`,
+        sendTrustMedia: false,
+      };
+    }
+    return {
+      body: `Listo, tengo nombre, DNI, celular y agencia. El adelanto para separar es S/ ${formatSoles(depositAmount(input))} por Yape. Cuando pagues, mándame el pantallazo.`,
+      sendTrustMedia: false,
+    };
+  }
+
+  if (facts.city && matches(text, new RegExp(normalizeSalesText(facts.city)))) {
+    const missing = missingDataLine(facts);
+    return {
+      body: `Anotado, envío a ${facts.city} por Shalom, pago a destino. ${missing ?? `Si avanzamos, el adelanto es S/ ${formatSoles(depositAmount(input))}.`}`,
+      sendTrustMedia: false,
+    };
+  }
+
+  if (
+    matches(text, /hola|buenas|buenos dias|buenas tardes|buenas noches|info|informacion|quiero|lentes|catalogo|modelo/)
+  ) {
+    const hello = facts.name ? `Hola ${facts.name}.` : "Hola.";
+    return {
+      body: `${hello} Vendemos lentes y los enviamos por Shalom a todo el Perú. El flete se paga a destino. ${priceLine(input)} ¿A qué ciudad te los mando?`,
+      sendTrustMedia: false,
+    };
+  }
+
+  if (text) {
+    const missing = missingDataLine(facts);
+    const follow =
+      lead?.paymentStatus === "pendiente_adelanto"
+        ? `Si quieres separar el pedido, el adelanto es S/ ${formatSoles(depositAmount(input))} por Yape.`
+        : missing ??
+          (facts.city
+            ? `Seguimos con el envío a ${facts.city}.`
+            : "¿A qué ciudad te lo enviamos?");
+    return {
+      body: `Te leí: «${text.slice(0, 180)}». ${follow} Si tu pregunta es otra, dímela y te respondo sobre eso.`,
+      sendTrustMedia: false,
+    };
+  }
+
+  if (outbound.includes("adelanto") || facts.askedPrice) {
+    return {
+      body: "Quedo atento. Si quieres avanzar, mándame tu ciudad o el pantallazo del adelanto.",
+      sendTrustMedia: false,
+    };
+  }
+
+  return {
+    body: "Hola. Vendemos lentes con envío Shalom a todo el Perú. Cuéntame qué modelo buscas y a qué ciudad lo enviamos.",
+    sendTrustMedia: false,
+  };
+}
+
+export function buildFollowUpReminder(): string {
+  return "¿Sigues ahí? Si quieres, te confirmo precio, ciudad de envío o el adelanto para separar los lentes.";
+}
+
+export function buildFollowUpOffer(input: {
+  flow: SalesFlowKnowledge | null;
+  lead: SalesLeadContext | null;
+}): string {
+  const price = priceLine({
+    inboundText: null,
+    inboundType: "text",
+    history: [],
+    contact: { name: null, documentNumber: null, phoneE164: null },
+    lead: input.lead,
+    flow: input.flow,
+  });
+  const offerFromFlow = (input.flow?.texts ?? []).find((text) =>
+    /lente|oferta|adelanto|shalom|precio/i.test(text),
+  );
+  const offer =
+    offerFromFlow ??
+    "Te dejo la oferta: lentes con envío Shalom a todo el Perú, pago a destino.";
+  return `${offer} ${price} El adelanto habitual es S/ ${formatSoles(input.lead?.depositAmount && input.lead.depositAmount > 0 ? input.lead.depositAmount : DEFAULT_DEPOSIT_SOLES)} por Yape. Si te interesa, respóndeme y seguimos.`;
+}

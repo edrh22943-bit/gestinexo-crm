@@ -1,8 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  buildWhatsAppMediaPayload,
   buildWhatsAppTextPayload,
+  sendWhatsAppMedia,
   sendWhatsAppText,
+  whatsappMediaUrl,
   whatsappMessagesUrl,
+  whatsappSupportedMediaMime,
 } from "./cloud-api";
 import {
   cloudApiSendSuccessFixture,
@@ -73,5 +77,60 @@ describe("WhatsApp Cloud API send", () => {
       expect(result.status).toBe(401);
       expect(result.error).toMatch(/Invalid OAuth/i);
     }
+  });
+});
+
+describe("WhatsApp Cloud API media", () => {
+  it("acepta JPG/PNG y MP4, y arma el payload de imagen", () => {
+    expect(whatsappSupportedMediaMime("image", "image/jpeg")).toBe("image/jpeg");
+    expect(whatsappSupportedMediaMime("image", "image/webp")).toBeNull();
+    expect(whatsappSupportedMediaMime("video", "video/mp4")).toBe("video/mp4");
+    expect(
+      buildWhatsAppMediaPayload({
+        to: "+51987654321",
+        kind: "image",
+        mediaId: "media-1",
+        caption: "Pedido real",
+      }),
+    ).toEqual({
+      messaging_product: "whatsapp",
+      recipient_type: "individual",
+      to: "51987654321",
+      type: "image",
+      image: { id: "media-1", caption: "Pedido real" },
+    });
+  });
+
+  it("sube el archivo y envía la imagen sin llamar a Meta de verdad", async () => {
+    const fetchImpl = vi.fn(async (url: string | URL) => {
+      if (String(url) === whatsappMediaUrl(FIXTURE_PHONE_NUMBER_ID)) {
+        return new Response(JSON.stringify({ id: "media-fixture-1" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      expect(String(url)).toBe(whatsappMessagesUrl(FIXTURE_PHONE_NUMBER_ID));
+      return new Response(JSON.stringify(cloudApiSendSuccessFixture), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+
+    const result = await sendWhatsAppMedia({
+      to: "51987654321",
+      kind: "image",
+      bytes: new Uint8Array([1, 2, 3, 4]),
+      mime: "image/jpeg",
+      filename: "confianza.jpg",
+      accessToken: "fixture-access-token",
+      phoneNumberId: FIXTURE_PHONE_NUMBER_ID,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      providerMessageId: "wamid.FIXTURE_OUTBOUND_1",
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 });

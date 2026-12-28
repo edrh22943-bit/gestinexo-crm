@@ -1,5 +1,5 @@
-import { sendWhatsAppText } from "@/lib/whatsapp/cloud-api";
-import { canSendWhatsAppText, getWhatsAppEnv } from "@/lib/whatsapp/env";
+import { getWhatsAppEnv } from "@/lib/whatsapp/env";
+import { createWhatsAppSenders } from "@/lib/whatsapp/send-runtime";
 import { createSupabaseWhatsAppStore } from "@/lib/whatsapp/supabase-store";
 import {
   handleWhatsAppWebhookGet,
@@ -26,22 +26,14 @@ export async function POST(request: Request) {
   const signatureHeader = request.headers.get("x-hub-signature-256");
 
   try {
+    const senders = createWhatsAppSenders(env);
     const result = await handleWhatsAppWebhookPost({
       rawBody,
       signatureHeader,
       env,
       store: createSupabaseWhatsAppStore(),
-      sendText: async ({ to, body }) => {
-        if (!canSendWhatsAppText(env) || !env.accessToken || !env.phoneNumberId) {
-          return { ok: false, error: "Cloud API no configurada" };
-        }
-        return sendWhatsAppText({
-          to,
-          body,
-          accessToken: env.accessToken,
-          phoneNumberId: env.phoneNumberId,
-        });
-      },
+      sendText: senders.sendText,
+      sendMedia: senders.sendMedia,
     });
     return new Response(result.body, {
       status: result.status,
