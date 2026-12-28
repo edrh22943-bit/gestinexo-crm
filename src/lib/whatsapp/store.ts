@@ -1,4 +1,11 @@
+import type {
+  SalesContactContext,
+  SalesFlowKnowledge,
+  SalesLeadContext,
+  SalesTurn,
+} from "./sales-reply";
 import type { FlowStepForReply } from "./flow-reply";
+import type { FollowUpMessage } from "./follow-up";
 import type { WhatsAppMessageStatus } from "@/types/database";
 
 export type WhatsAppTenant = {
@@ -21,6 +28,20 @@ export type WhatsAppConversationRecord = {
 export type InsertInboundResult =
   | { inserted: true; conversation: WhatsAppConversationRecord }
   | { inserted: false; reason: "duplicate" };
+
+export type TrustMediaFile = {
+  kind: "image" | "video";
+  mime: string;
+  filename: string;
+  caption: string | null;
+  bytes: Uint8Array;
+};
+
+export type FollowUpConversation = {
+  conversation: WhatsAppConversationRecord;
+  tenant: WhatsAppTenant;
+  messages: FollowUpMessage[];
+};
 
 export type WhatsAppWebhookStore = {
   resolveTenant(input: {
@@ -59,6 +80,24 @@ export type WhatsAppWebhookStore = {
     steps: FlowStepForReply[];
   } | null>;
 
+  loadSalesContext(input: {
+    tenant: WhatsAppTenant;
+    contactId: string | null;
+  }): Promise<{
+    contact: SalesContactContext;
+    lead: SalesLeadContext | null;
+    flow: SalesFlowKnowledge | null;
+  }>;
+
+  listConversationTurns(input: {
+    tenant: WhatsAppTenant;
+    conversationId: string;
+  }): Promise<SalesTurn[]>;
+
+  loadTrustMedia(tenant: WhatsAppTenant): Promise<TrustMediaFile[]>;
+
+  listFollowUpConversations(now: Date): Promise<FollowUpConversation[]>;
+
   updateConversationAfterReply(input: {
     conversationId: string;
     tenant: WhatsAppTenant;
@@ -74,6 +113,7 @@ export type WhatsAppWebhookStore = {
     providerMessageId: string | null;
     status: WhatsAppMessageStatus;
     errorMessage: string | null;
+    messageType?: string;
   }): Promise<void>;
 
   updateMessageStatus(input: {

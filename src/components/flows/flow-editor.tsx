@@ -270,9 +270,10 @@ export function FlowEditor({
                 : "Usar este flujo para responder por WhatsApp"}
           </button>
           <p className="mt-2 text-sm text-gx-muted">
-            Solo un flujo puede estar activo. Al llegar un mensaje, el CRM envía
-            el siguiente paso de texto. Si el paso es solo imagen o video, se
-            salta.
+            Solo un flujo puede estar activo. El CRM lee el mensaje del cliente
+            y responde según la conversación. Los textos de este flujo sirven
+            como oferta y precio. Las fotos JPG/PNG y videos MP4 se reenvían
+            como prueba de confianza si el cliente no contesta.
           </p>
         </form>
         {activeState.error ? (

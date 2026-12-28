@@ -1,7 +1,15 @@
 import type { WhatsAppMessageStatus } from "@/types/database";
 import type { FlowStepForReply } from "./flow-reply";
+import { flowKnowledgeFromTexts } from "./sales-reply";
 import type {
+  SalesContactContext,
+  SalesLeadContext,
+  SalesTurn,
+} from "./sales-reply";
+import type {
+  FollowUpConversation,
   InsertInboundResult,
+  TrustMediaFile,
   WhatsAppConversationRecord,
   WhatsAppTenant,
   WhatsAppWebhookStore,
@@ -13,6 +21,8 @@ type MemoryMessage = {
   bodyText: string | null;
   status: WhatsAppMessageStatus;
   conversationId: string;
+  messageType: string;
+  createdAt: string;
 };
 
 /**
@@ -27,8 +37,15 @@ export class MemoryWhatsAppStore implements WhatsAppWebhookStore {
   activeFlow: { flowId: string; steps: FlowStepForReply[] } | null = null;
   conversations = new Map<string, WhatsAppConversationRecord>();
   messages: MemoryMessage[] = [];
-  contacts: Array<{ id: string; phone: string | null; name: string | null }> =
-    [];
+  contacts: Array<{
+    id: string;
+    phone: string | null;
+    name: string | null;
+    documentNumber: string | null;
+  }> = [];
+  leadByContact = new Map<string, SalesLeadContext>();
+  trustMedia: TrustMediaFile[] = [];
+  nowIso = () => new Date().toISOString();
 
   async resolveTenant(input: {
     phoneNumberId: string;
@@ -71,6 +88,7 @@ export class MemoryWhatsAppStore implements WhatsAppWebhookStore {
       id,
       phone: input.phoneE164,
       name: input.name,
+      documentNumber: null,
     });
     return { contactId: id };
   }
@@ -124,6 +142,8 @@ export class MemoryWhatsAppStore implements WhatsAppWebhookStore {
       bodyText: input.bodyText,
       status: "received",
       conversationId: input.conversation.id,
+      messageType: input.messageType,
+      createdAt: this.nowIso(),
     });
     return { inserted: true, conversation: input.conversation };
   }
@@ -133,6 +153,69 @@ export class MemoryWhatsAppStore implements WhatsAppWebhookStore {
     steps: FlowStepForReply[];
   } | null> {
     return this.activeFlow;
+  }
+
+  async loadSalesContext(input: {
+    tenant: WhatsAppTenant;
+    contactId: string | null;
+  }): Promise<{
+    contact: SalesContactContext;
+    lead: SalesLeadContext | null;
+    flow: ReturnType<typeof flowKnowledgeFromTexts> | null;
+  }> {
+    const contactRow = this.contacts.find((row) => row.id === input.contactId);
+    const texts =
+      this.activeFlow?.steps
+        .map((step) => step.body_text?.trim() ?? "")
+        .filter(Boolean) ?? [];
+    return {
+      contact: {
+        name: contactRow?.name ?? null,
+        documentNumber: contactRow?.documentNumber ?? null,
+        phoneE164: contactRow?.phone ?? null,
+      },
+      lead: input.contactId
+        ? (this.leadByContact.get(input.contactId) ?? null)
+        : null,
+      flow: texts.length > 0 ? flowKnowledgeFromTexts(texts) : null,
+    };
+  }
+
+  async listConversationTurns(input: {
+    tenant: WhatsAppTenant;
+    conversationId: string;
+  }): Promise<SalesTurn[]> {
+    return this.messages
+      .filter((row) => row.conversationId === input.conversationId)
+      .map((row) => ({
+        direction: row.direction,
+        messageType: row.messageType,
+        bodyText: row.bodyText,
+      }));
+  }
+
+  async loadTrustMedia(): Promise<TrustMediaFile[]> {
+    return this.trustMedia;
+  }
+
+  async listFollowUpConversations(): Promise<FollowUpConversation[]> {
+    if (!this.tenant) return [];
+    const result: FollowUpConversation[] = [];
+    for (const conversation of this.conversations.values()) {
+      result.push({
+        conversation,
+        tenant: this.tenant,
+        messages: this.messages
+          .filter((row) => row.conversationId === conversation.id)
+          .map((row) => ({
+            direction: row.direction,
+            messageType: row.messageType,
+            status: row.status,
+            createdAt: row.createdAt,
+          })),
+      });
+    }
+    return result;
   }
 
   async updateConversationAfterReply(input: {
@@ -160,6 +243,7 @@ export class MemoryWhatsAppStore implements WhatsAppWebhookStore {
     providerMessageId: string | null;
     status: WhatsAppMessageStatus;
     errorMessage: string | null;
+    messageType?: string;
   }): Promise<void> {
     this.messages.push({
       providerMessageId: input.providerMessageId,
@@ -167,6 +251,8 @@ export class MemoryWhatsAppStore implements WhatsAppWebhookStore {
       bodyText: input.bodyText,
       status: input.status,
       conversationId: input.conversation.id,
+      messageType: input.messageType ?? "text",
+      createdAt: this.nowIso(),
     });
   }
 

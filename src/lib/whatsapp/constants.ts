@@ -1,4 +1,4 @@
-/** Respuesta fija cuando no hay flujo activo o ya no quedan pasos de texto. */
+/** Texto histórico del recambio de asesor. La respuesta automática ya no lo usa. */
 export const WHATSAPP_ADVISOR_FALLBACK_MESSAGE =
   "Gracias por tu mensaje. Un asesor continuará la conversación.";
 

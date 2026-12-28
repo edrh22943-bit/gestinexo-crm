@@ -2,11 +2,16 @@ import "server-only";
 
 import type { WhatsAppMessageStatus } from "@/types/database";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { MESSAGE_FLOW_MEDIA_BUCKET } from "@/lib/flows/media";
+import { coerceLeadAmount } from "@/lib/leads/amount";
 import { isMissingWhatsAppSchemaError } from "./schema";
-import type { FlowStepForReply } from "./flow-reply";
+import { flowKnowledgeFromTexts } from "./sales-reply";
 import type {
+  FollowUpConversation,
   InsertInboundResult,
+  TrustMediaFile,
   WhatsAppConversationRecord,
+  WhatsAppTenant,
   WhatsAppWebhookStore,
 } from "./store";
 
@@ -252,30 +257,163 @@ export function createSupabaseWhatsAppStore(
     },
 
     async loadActiveFlow(tenant) {
-      const { data: flow, error } = await db()
-        .from("message_flows")
-        .select("id")
-        .eq("organization_id", tenant.organizationId)
-        .eq("business_id", tenant.businessId)
-        .eq("is_active", true)
-        .maybeSingle();
+      const loaded = await loadFlowSteps(db(), tenant, true);
+      if (!loaded) return null;
+      return {
+        flowId: loaded.flowId,
+        steps: loaded.steps.map((step) => ({
+          position: step.position,
+          body_text: step.body_text,
+        })),
+      };
+    },
 
-      if (error || !flow) return null;
+    async loadSalesContext(input) {
+      let contact = {
+        name: null as string | null,
+        documentNumber: null as string | null,
+        phoneE164: null as string | null,
+      };
+      if (input.contactId) {
+        const { data } = await db()
+          .from("contacts")
+          .select("name, document_number, phone_e164")
+          .eq("id", input.contactId)
+          .eq("organization_id", input.tenant.organizationId)
+          .eq("business_id", input.tenant.businessId)
+          .maybeSingle();
+        if (data) {
+          contact = {
+            name: data.name,
+            documentNumber: data.document_number,
+            phoneE164: data.phone_e164,
+          };
+        }
+      }
 
-      const { data: steps, error: stepsError } = await db()
-        .from("message_flow_steps")
-        .select("position, body_text")
-        .eq("organization_id", tenant.organizationId)
-        .eq("business_id", tenant.businessId)
-        .eq("flow_id", flow.id)
-        .order("position", { ascending: true });
+      let lead = null;
+      if (input.contactId) {
+        const { data: leadRow } = await db()
+          .from("leads")
+          .select(
+            "amount, deposit_amount, payment_status, shalom_guide, shalom_key, shalom_tracking, stage_id",
+          )
+          .eq("contact_id", input.contactId)
+          .eq("organization_id", input.tenant.organizationId)
+          .eq("business_id", input.tenant.businessId)
+          .order("updated_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (leadRow) {
+          let stageName: string | null = null;
+          if (leadRow.stage_id) {
+            const { data: stage } = await db()
+              .from("pipeline_stages")
+              .select("name")
+              .eq("id", leadRow.stage_id)
+              .eq("organization_id", input.tenant.organizationId)
+              .eq("business_id", input.tenant.businessId)
+              .maybeSingle();
+            stageName = stage?.name ?? null;
+          }
+          lead = {
+            amount: coerceLeadAmount(leadRow.amount),
+            depositAmount: coerceLeadAmount(leadRow.deposit_amount),
+            paymentStatus: leadRow.payment_status,
+            shalomGuide: leadRow.shalom_guide,
+            shalomKey: leadRow.shalom_key,
+            shalomTracking: leadRow.shalom_tracking,
+            stageName,
+          };
+        }
+      }
 
-      if (stepsError) return null;
+      const loaded = await loadFlowSteps(db(), input.tenant, false);
+      const texts =
+        loaded?.steps
+          .map((step) => step.body_text?.trim() ?? "")
+          .filter(Boolean) ?? [];
 
       return {
-        flowId: flow.id,
-        steps: (steps ?? []) as FlowStepForReply[],
+        contact,
+        lead,
+        flow: texts.length > 0 ? flowKnowledgeFromTexts(texts) : null,
       };
+    },
+
+    async listConversationTurns(input) {
+      const { data, error } = await db()
+        .from("whatsapp_messages")
+        .select("direction, message_type, body_text")
+        .eq("conversation_id", input.conversationId)
+        .eq("organization_id", input.tenant.organizationId)
+        .eq("business_id", input.tenant.businessId)
+        .order("created_at", { ascending: true });
+      if (error || !data) return [];
+      return data.map((row) => ({
+        direction: row.direction as "inbound" | "outbound",
+        messageType: row.message_type,
+        bodyText: row.body_text,
+      }));
+    },
+
+    async loadTrustMedia(tenant) {
+      const loaded = await loadFlowSteps(db(), tenant, false);
+      if (!loaded) return [];
+      const files: TrustMediaFile[] = [];
+      for (const step of loaded.steps) {
+        if (!step.media_path || !step.media_kind) continue;
+        if (step.media_kind !== "image" && step.media_kind !== "video") continue;
+        const { data, error } = await db()
+          .storage.from(MESSAGE_FLOW_MEDIA_BUCKET)
+          .download(step.media_path);
+        if (error || !data) continue;
+        const buffer = new Uint8Array(await data.arrayBuffer());
+        const filename = step.media_path.split("/").pop() ?? "archivo";
+        files.push({
+          kind: step.media_kind,
+          mime: step.media_mime ?? (step.media_kind === "image" ? "image/jpeg" : "video/mp4"),
+          filename,
+          caption: step.body_text,
+          bytes: buffer,
+        });
+        if (files.length >= 6) break;
+      }
+      return files;
+    },
+
+    async listFollowUpConversations(now) {
+      const since = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
+      const { data: conversations, error } = await db()
+        .from("whatsapp_conversations")
+        .select("*")
+        .gte("last_message_at", since);
+      if (error || !conversations) return [];
+
+      const result: FollowUpConversation[] = [];
+      for (const row of conversations) {
+        const { data: messages } = await db()
+          .from("whatsapp_messages")
+          .select("direction, message_type, status, created_at")
+          .eq("conversation_id", row.id)
+          .eq("organization_id", row.organization_id)
+          .eq("business_id", row.business_id)
+          .order("created_at", { ascending: true });
+        result.push({
+          conversation: conversationFromRow(row),
+          tenant: {
+            organizationId: row.organization_id,
+            businessId: row.business_id,
+          },
+          messages: (messages ?? []).map((message) => ({
+            direction: message.direction as "inbound" | "outbound",
+            messageType: message.message_type,
+            status: message.status,
+            createdAt: message.created_at,
+          })),
+        });
+      }
+      return result;
     },
 
     async updateConversationAfterReply(input) {
@@ -301,7 +439,7 @@ export function createSupabaseWhatsAppStore(
         contact_id: input.conversation.contactId,
         direction: "outbound",
         provider_message_id: input.providerMessageId,
-        message_type: "text",
+        message_type: input.messageType ?? "text",
         body_text: input.bodyText,
         status: input.status,
         error_message: input.errorMessage,
@@ -318,4 +456,54 @@ export function createSupabaseWhatsAppStore(
         .eq("provider_message_id", input.providerMessageId);
     },
   };
+}
+
+type FlowStepRow = {
+  position: number;
+  body_text: string | null;
+  media_kind: string | null;
+  media_path: string | null;
+  media_mime: string | null;
+};
+
+async function loadFlowSteps(
+  client: AdminClient,
+  tenant: WhatsAppTenant,
+  activeOnly: boolean,
+): Promise<{ flowId: string; steps: FlowStepRow[] } | null> {
+  const flowQuery = client
+    .from("message_flows")
+    .select("id")
+    .eq("organization_id", tenant.organizationId)
+    .eq("business_id", tenant.businessId);
+
+  const { data: flow, error } = activeOnly
+    ? await flowQuery.eq("is_active", true).maybeSingle()
+    : await flowQuery.eq("is_active", true).maybeSingle();
+
+  let flowId = flow?.id ?? null;
+  if (!activeOnly && !flowId) {
+    const { data: anyFlow } = await client
+      .from("message_flows")
+      .select("id")
+      .eq("organization_id", tenant.organizationId)
+      .eq("business_id", tenant.businessId)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    flowId = anyFlow?.id ?? null;
+  }
+
+  if (error || !flowId) return null;
+
+  const { data: steps, error: stepsError } = await client
+    .from("message_flow_steps")
+    .select("position, body_text, media_kind, media_path, media_mime")
+    .eq("organization_id", tenant.organizationId)
+    .eq("business_id", tenant.businessId)
+    .eq("flow_id", flowId)
+    .order("position", { ascending: true });
+
+  if (stepsError) return null;
+  return { flowId, steps: (steps ?? []) as FlowStepRow[] };
 }

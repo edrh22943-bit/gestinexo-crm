@@ -59,8 +59,10 @@ export function WhatsAppInbox({
           WhatsApp
         </h1>
         <p className="mt-1 text-sm text-gx-muted">
-          Conversaciones que llegan por WhatsApp Cloud API. El webhook de Meta
-          necesita una URL pública HTTPS, no localhost.
+          Conversaciones que llegan por WhatsApp Cloud API. El CRM lee cada
+          mensaje y responde según la venta. Si el cliente no contesta, envía
+          un recordatorio. El webhook de Meta necesita una URL pública HTTPS,
+          no localhost.
         </p>
       </div>
 

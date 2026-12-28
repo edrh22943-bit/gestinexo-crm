@@ -134,7 +134,7 @@ export type MessageFlowRow = {
   organization_id: string;
   business_id: string;
   name: string;
-  /** Un solo flujo activo por negocio responde automáticamente por WhatsApp. */
+  /** Un solo flujo activo por negocio: textos de oferta y media de confianza. */
   is_active: boolean;
   created_at: string;
   updated_at: string;

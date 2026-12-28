@@ -1,10 +1,10 @@
 import type { WhatsAppMessageStatus } from "@/types/database";
 import { canSendWhatsAppText, type WhatsAppEnv } from "./env";
-import { decideFlowReply } from "./flow-reply";
 import { parseWhatsAppWebhookPayload } from "./payload";
 import { whatsappWaIdToE164 } from "./phone";
+import { decideSalesReply } from "./sales-reply";
 import { verifyHubSignature256 } from "./signature";
-import type { WhatsAppWebhookStore } from "./store";
+import type { TrustMediaFile, WhatsAppWebhookStore } from "./store";
 import {
   readWhatsAppVerifyQuery,
   verifyWhatsAppWebhookGet,
@@ -13,6 +13,18 @@ import {
 export type SendTextFn = (input: {
   to: string;
   body: string;
+}) => Promise<
+  | { ok: true; providerMessageId: string | null }
+  | { ok: false; error: string }
+>;
+
+export type SendMediaFn = (input: {
+  to: string;
+  kind: "image" | "video";
+  bytes: Uint8Array;
+  mime: string;
+  filename: string;
+  caption?: string;
 }) => Promise<
   | { ok: true; providerMessageId: string | null }
   | { ok: false; error: string }
@@ -49,12 +61,53 @@ function mapProviderStatus(status: string): WhatsAppMessageStatus | null {
   return null;
 }
 
+export async function sendTrustMediaFiles(input: {
+  to: string;
+  files: TrustMediaFile[];
+  sendMedia?: SendMediaFn;
+  canSend: boolean;
+}): Promise<
+  Array<{
+    file: TrustMediaFile;
+    status: WhatsAppMessageStatus;
+    providerMessageId: string | null;
+    error: string | null;
+  }>
+> {
+  const results: Array<{
+    file: TrustMediaFile;
+    status: WhatsAppMessageStatus;
+    providerMessageId: string | null;
+    error: string | null;
+  }> = [];
+  if (!input.sendMedia || !input.canSend) return results;
+
+  for (const file of input.files) {
+    const sent = await input.sendMedia({
+      to: input.to,
+      kind: file.kind,
+      bytes: file.bytes,
+      mime: file.mime,
+      filename: file.filename,
+      caption: file.caption ?? undefined,
+    });
+    results.push({
+      file,
+      status: sent.ok ? "sent" : "failed",
+      providerMessageId: sent.ok ? sent.providerMessageId : null,
+      error: sent.ok ? null : sent.error,
+    });
+  }
+  return results;
+}
+
 export async function handleWhatsAppWebhookPost(input: {
   rawBody: string;
   signatureHeader: string | null;
   env: WhatsAppEnv;
   store: WhatsAppWebhookStore;
   sendText: SendTextFn;
+  sendMedia?: SendMediaFn;
 }): Promise<{ status: number; body: string }> {
   const signatureOk = verifyHubSignature256({
     rawBody: input.rawBody,
@@ -112,6 +165,11 @@ export async function handleWhatsAppWebhookPost(input: {
       customerName: message.profileName,
     });
 
+    const history = await input.store.listConversationTurns({
+      tenant,
+      conversationId: conversation.id,
+    });
+
     const inbound = await input.store.insertInboundMessage({
       tenant,
       conversation,
@@ -120,20 +178,30 @@ export async function handleWhatsAppWebhookPost(input: {
       bodyText: message.bodyText,
     });
     if (!inbound.inserted) continue;
-
-    const active = await input.store.loadActiveFlow(tenant);
-    const decision = decideFlowReply({
-      activeFlowId: active?.flowId ?? null,
-      conversationFlowId: inbound.conversation.activeFlowId,
-      nextStepIndex: inbound.conversation.nextFlowStepIndex,
-      steps: active?.steps ?? [],
+    const sales = await input.store.loadSalesContext({
+      tenant,
+      contactId: inbound.conversation.contactId,
+    });
+    const decision = decideSalesReply({
+      inboundText: message.bodyText,
+      inboundType: message.messageType,
+      history,
+      contact: {
+        name: sales.contact.name ?? inbound.conversation.customerName,
+        documentNumber: sales.contact.documentNumber,
+        phoneE164:
+          sales.contact.phoneE164 ?? inbound.conversation.customerPhoneE164,
+      },
+      lead: sales.lead,
+      flow: sales.flow,
     });
 
     let outboundStatus: WhatsAppMessageStatus = "failed";
     let outboundProviderId: string | null = null;
     let outboundError: string | null = null;
+    const canSend = canSendWhatsAppText(input.env);
 
-    if (!canSendWhatsAppText(input.env)) {
+    if (!canSend) {
       outboundError = "Cloud API no configurada (faltan token o phone number id)";
     } else {
       const sent = await input.sendText({
@@ -155,16 +223,37 @@ export async function handleWhatsAppWebhookPost(input: {
       providerMessageId: outboundProviderId,
       status: outboundStatus,
       errorMessage: outboundError,
+      messageType: "text",
     });
 
-    const advanced = outboundStatus === "sent" && decision.usedFlow;
+    if (decision.sendTrustMedia) {
+      const files = await input.store.loadTrustMedia(tenant);
+      const mediaResults = await sendTrustMediaFiles({
+        to: message.fromWaId,
+        files,
+        sendMedia: input.sendMedia,
+        canSend,
+      });
+      for (const media of mediaResults) {
+        await input.store.insertOutboundMessage({
+          tenant,
+          conversation: inbound.conversation,
+          bodyText:
+            media.file.caption ||
+            (media.file.kind === "image" ? "[Imagen]" : "[Video]"),
+          providerMessageId: media.providerMessageId,
+          status: media.status,
+          errorMessage: media.error,
+          messageType: media.file.kind,
+        });
+      }
+    }
+
     await input.store.updateConversationAfterReply({
       conversationId: inbound.conversation.id,
       tenant,
-      activeFlowId: decision.flowId,
-      nextFlowStepIndex: advanced
-        ? decision.nextIndex
-        : inbound.conversation.nextFlowStepIndex,
+      activeFlowId: inbound.conversation.activeFlowId,
+      nextFlowStepIndex: inbound.conversation.nextFlowStepIndex,
       preview: decision.body,
     });
   }
