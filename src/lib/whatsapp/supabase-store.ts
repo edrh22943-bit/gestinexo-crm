@@ -9,6 +9,10 @@ import type {
   WhatsAppConversationRecord,
   WhatsAppWebhookStore,
 } from "./store";
+import {
+  formatWhatsAppWebhookId,
+  logWhatsAppWebhook,
+} from "./webhook-log";
 
 type AdminClient = ReturnType<typeof createAdminClient>;
 
@@ -42,10 +46,24 @@ export function createSupabaseWhatsAppStore(
   const db = () => client ?? createAdminClient();
   return {
     async resolveTenant(input) {
+      const phoneNumberId = formatWhatsAppWebhookId(input.phoneNumberId);
+      const configuredPhoneNumberId = formatWhatsAppWebhookId(
+        input.configuredPhoneNumberId,
+      );
+      logWhatsAppWebhook(
+        `resolveTenant start phone_number_id=${phoneNumberId} configured_phone_number_id=${configuredPhoneNumberId} configured_matches=${
+          !input.configuredPhoneNumberId ||
+          input.phoneNumberId === input.configuredPhoneNumberId
+        }`,
+      );
+
       if (
         input.configuredPhoneNumberId &&
         input.phoneNumberId !== input.configuredPhoneNumberId
       ) {
+        logWhatsAppWebhook(
+          `resolveTenant null reason=phone_number_id_mismatch phone_number_id=${phoneNumberId} configured_phone_number_id=${configuredPhoneNumberId} tenant_resolved=false`,
+        );
         return null;
       }
 
@@ -56,11 +74,19 @@ export function createSupabaseWhatsAppStore(
         .maybeSingle();
 
       if (error) {
-        if (isMissingWhatsAppSchemaError(error)) return null;
+        if (isMissingWhatsAppSchemaError(error)) {
+          logWhatsAppWebhook(
+            `resolveTenant null reason=schema_missing phone_number_id=${phoneNumberId} tenant_resolved=false`,
+          );
+          return null;
+        }
         throw error;
       }
 
       if (existing) {
+        logWhatsAppWebhook(
+          `resolveTenant ok phone_number_id=${phoneNumberId} tenant_resolved=true`,
+        );
         return {
           organizationId: existing.organization_id,
           businessId: existing.business_id,
@@ -74,6 +100,9 @@ export function createSupabaseWhatsAppStore(
         .limit(2);
 
       if (bizError || !businesses || businesses.length !== 1) {
+        logWhatsAppWebhook(
+          `resolveTenant null reason=no_unique_business phone_number_id=${phoneNumberId} businesses=${businesses?.length ?? 0} tenant_resolved=false`,
+        );
         return null;
       }
 
@@ -91,13 +120,24 @@ export function createSupabaseWhatsAppStore(
           .select("organization_id, business_id")
           .eq("phone_number_id", input.phoneNumberId)
           .maybeSingle();
-        if (!raced) return null;
+        if (!raced) {
+          logWhatsAppWebhook(
+            `resolveTenant null reason=connection_insert_failed phone_number_id=${phoneNumberId} tenant_resolved=false`,
+          );
+          return null;
+        }
+        logWhatsAppWebhook(
+          `resolveTenant ok phone_number_id=${phoneNumberId} tenant_resolved=true`,
+        );
         return {
           organizationId: raced.organization_id,
           businessId: raced.business_id,
         };
       }
 
+      logWhatsAppWebhook(
+        `resolveTenant ok phone_number_id=${phoneNumberId} tenant_resolved=true auto_bound=true`,
+      );
       return { organizationId: only.organization_id, businessId: only.id };
     },
 
