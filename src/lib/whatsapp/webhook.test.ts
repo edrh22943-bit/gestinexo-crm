@@ -198,7 +198,7 @@ describe("WhatsApp webhook POST", () => {
 
     const firstPayload = structuredClone(inboundTextWebhookFixture);
     firstPayload.entry[0]!.changes[0]!.value.messages[0]!.text.body =
-      "Me llamo María Lentes. Mi DNI es 45678912. Agencia Shalom Cayma";
+      "Me llamo María Lentes. Mi DNI es 45678912. Agencia Shalom Av Parra";
     await handleWhatsAppWebhookPost({
       ...signedPost(firstPayload),
       env: configuredEnv,
@@ -209,7 +209,7 @@ describe("WhatsApp webhook POST", () => {
     expect(summary).toMatch(/Resumen de tu pedido/i);
     expect(summary).toMatch(/María Lentes/);
     expect(summary).toMatch(/45678912/);
-    expect(summary).toMatch(/Agencia Shalom: Cayma/);
+    expect(summary).toMatch(/Agencia Shalom: AV PARRA 379/);
     expect(summary).toMatch(/Yape, BCP o Banco de la Nación/);
     expect(summary).not.toMatch(/pantallazo/i);
 
@@ -351,7 +351,7 @@ describe("WhatsApp webhook POST", () => {
     dataPayload.entry[0]!.changes[0]!.value.messages[0]!.id =
       "wamid.FIXTURE_DATA";
     dataPayload.entry[0]!.changes[0]!.value.messages[0]!.text.body =
-      "Mi DNI es 45678912. Agencia Shalom Cayma";
+      "Mi DNI es 45678912. Agencia Shalom Av Parra";
     await handleWhatsAppWebhookPost({
       ...signedPost(dataPayload),
       env: configuredEnv,
@@ -379,7 +379,7 @@ describe("WhatsApp webhook POST", () => {
       documentNumber: "45678912",
       phone: "+51987654321",
       city: "Arequipa",
-      shalomAgency: "Cayma",
+      shalomAgency: "AV PARRA 379",
     });
     expect(store.leads).toHaveLength(1);
     expect(store.leads[0]?.paymentStatus).toBe("pendiente_adelanto");
@@ -418,7 +418,7 @@ describe("WhatsApp webhook POST", () => {
     dataPayload.entry[0]!.changes[0]!.value.messages[0]!.id =
       "wamid.FIXTURE_DATA_2";
     dataPayload.entry[0]!.changes[0]!.value.messages[0]!.text.body =
-      "Mi DNI es 45678912. Agencia Shalom Cayma";
+      "Mi DNI es 45678912. Agencia Shalom Av Parra";
     await handleWhatsAppWebhookPost({
       ...signedPost(dataPayload),
       env: configuredEnv,
@@ -531,7 +531,7 @@ describe("WhatsApp webhook POST", () => {
 
     const steps = [
       ["wamid.LUSOFI_CITY", "Arequipa"],
-      ["wamid.LUSOFI_DATA", "Me llamo Ana Maria Perez Lopez. Mi DNI es 45678912. Agencia Shalom Cayma"],
+      ["wamid.LUSOFI_DATA", "Me llamo Ana Maria Perez Lopez. Mi DNI es 45678912. Agencia Shalom Av Parra"],
       ["wamid.LUSOFI_PAY", "Yape"],
     ] as const;
     for (const [id, body] of steps) {

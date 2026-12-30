@@ -12,6 +12,7 @@ import {
   paymentAccountFor,
   type PaymentAccountDetails,
 } from "@/lib/payments/accounts";
+import { resolveLusofiAgency } from "@/lib/lusofi/agency";
 import { FREE_SHIPPING_LINE, matchSalesFaq } from "./sales-faq";
 
 export type SalesTurn = {
@@ -385,12 +386,15 @@ function collectFacts(input: SalesReplyInput): SalesFacts {
       (turn.messageType === "image" ||
         (turn.bodyText ?? "").toLowerCase().includes("[imagen]")),
   );
+  const city = collectCity(input);
+  const writtenAgency =
+    collectAgency(input) || input.contact.shalomAgency || null;
   return {
-    city: collectCity(input),
+    city,
     dni: input.contact.documentNumber || extractDni(blob),
     phone: input.contact.phoneE164 || extractPhone(blob),
     name: collectCustomerName(input),
-    agency: collectAgency(input) || input.contact.shalomAgency || null,
+    agency: resolveLusofiAgency(writtenAgency, city),
     sentImage:
       input.inboundType === "image" ||
       historyHasImage ||
@@ -624,8 +628,7 @@ export function decideSalesReply(input: SalesReplyInput): SalesReplyDecision {
   const providedSede =
     looksLikeSedeOnly(text) &&
     Boolean(facts.agency) &&
-    normalizeSalesText(facts.agency ?? "") ===
-      normalizeSalesText(tidyAgencyName(text) ?? "");
+    resolveLusofiAgency(tidyAgencyName(text), facts.city) === facts.agency;
   const providedData =
     extractDni(text) ||
     extractName(text) ||

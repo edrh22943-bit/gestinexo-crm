@@ -504,7 +504,7 @@ function closeReply(
 describe("cierre del adelanto", () => {
   it("no resume con el nombre del perfil si todavía no preguntó el nombre", () => {
     const decision = decideSalesReply({
-      inboundText: "45678912 - shalom Av Cayma",
+      inboundText: "45678912 - shalom Av Parra",
       inboundType: "text",
       history: [
         {
@@ -546,7 +546,7 @@ describe("cierre del adelanto", () => {
         {
           direction: "inbound",
           messageType: "text",
-          bodyText: "45678912 - shalom Av Cayma",
+          bodyText: "45678912 - shalom Av Parra",
         },
         {
           direction: "outbound",
@@ -559,7 +559,7 @@ describe("cierre del adelanto", () => {
         documentNumber: "45678912",
         phoneE164: "+51987654321",
         city: "Arequipa",
-        shalomAgency: "Av Cayma",
+        shalomAgency: "Av Parra",
       },
       lead: null,
       flow: null,
@@ -582,7 +582,7 @@ describe("cierre del adelanto", () => {
           {
             direction: "inbound",
             messageType: "text",
-            bodyText: "45678912 - shalom Av Cayma",
+            bodyText: "45678912 - shalom Av Parra",
           },
           {
             direction: "outbound",
@@ -595,7 +595,7 @@ describe("cierre del adelanto", () => {
           documentNumber: "45678912",
           phoneE164: "+51987654321",
           city: "Arequipa",
-          shalomAgency: "Av Cayma",
+          shalomAgency: "Av Parra",
         },
         lead: null,
         flow: null,
@@ -605,7 +605,7 @@ describe("cierre del adelanto", () => {
 
   it("resume los cuatro datos y pregunta el medio sin pedir pantallazo", () => {
     const decision = closeReply(
-      "Mi DNI es 45678912. Agencia Shalom Cayma",
+      "Mi DNI es 45678912. Agencia Shalom Av Parra",
       {
         history: [
           {
@@ -620,7 +620,7 @@ describe("cierre del adelanto", () => {
     expect(decision.body).toMatch(/María Lentes/);
     expect(decision.body).toMatch(/45678912/);
     expect(decision.body).toMatch(/987654321/);
-    expect(decision.body).toMatch(/Agencia Shalom: Cayma/);
+    expect(decision.body).toMatch(/Agencia Shalom: AV PARRA 379/);
     expect(decision.body).not.toMatch(/Agencia Shalom: Shalom\.?$/m);
     expect(decision.body).toMatch(/29 de diciembre de 2026/);
     expect(decision.body).toMatch(/Yape, BCP o Banco de la Nación/);
@@ -642,7 +642,7 @@ describe("cierre del adelanto", () => {
         {
           direction: "inbound",
           messageType: "text",
-          bodyText: "Mi DNI es 45678912. Agencia Shalom Cayma",
+          bodyText: "Mi DNI es 45678912. Agencia Shalom Av Parra",
         },
         {
           direction: "outbound",
@@ -671,7 +671,7 @@ describe("cierre del adelanto", () => {
         {
           direction: "inbound",
           messageType: "text",
-          bodyText: "Mi DNI es 45678912. Agencia Shalom Cayma",
+          bodyText: "Mi DNI es 45678912. Agencia Shalom Av Parra",
         },
       ],
       paymentAccounts: [savedYape],
@@ -693,7 +693,7 @@ describe("cierre del adelanto", () => {
         {
           direction: "inbound",
           messageType: "text",
-          bodyText: "Mi DNI es 45678912. Agencia Shalom Cayma",
+          bodyText: "Mi DNI es 45678912. Agencia Shalom Av Parra",
         },
       ],
       paymentAccounts: [
@@ -722,7 +722,7 @@ describe("cierre del adelanto", () => {
         {
           direction: "inbound",
           messageType: "text",
-          bodyText: "Mi DNI es 45678912. Agencia Shalom Cayma",
+          bodyText: "Mi DNI es 45678912. Agencia Shalom Av Parra",
         },
       ],
     });
@@ -733,7 +733,7 @@ describe("cierre del adelanto", () => {
 
   it("guarda la sede cuando el cliente escribe Agencia Shalom y el nombre en otra línea", () => {
     const decision = closeReply(
-      "Mi DNI es 45678912.\nAgencia Shalom.\nCayma",
+      "Mi DNI es 45678912.\nAgencia Shalom.\nAv Parra",
       {
         history: [
           {
@@ -745,12 +745,12 @@ describe("cierre del adelanto", () => {
       },
     );
     expect(decision.body).toMatch(/Resumen de tu pedido/i);
-    expect(decision.body).toMatch(/Agencia Shalom: Cayma/);
+    expect(decision.body).toMatch(/Agencia Shalom: AV PARRA 379/);
     expect(decision.body).not.toMatch(/Agencia Shalom: Shalom\.?$/m);
   });
 
   it("guarda la sede si primero mandó Agencia Shalom. y después el nombre", () => {
-    const decision = closeReply("Cayma", {
+    const decision = closeReply("Av Parra", {
       history: [
         {
           direction: "inbound",
@@ -765,7 +765,7 @@ describe("cierre del adelanto", () => {
       ],
     });
     expect(decision.body).toMatch(/Resumen de tu pedido/i);
-    expect(decision.body).toMatch(/Agencia Shalom: Cayma/);
+    expect(decision.body).toMatch(/Agencia Shalom: AV PARRA 379/);
     expect(decision.body).not.toMatch(/Agencia Shalom: Shalom\.?$/m);
   });
 
@@ -790,7 +790,7 @@ describe("collectSaleCaptureFacts", () => {
   it("pide nombre, DNI, celular, ciudad y agencia antes de registrar", () => {
     expect(
       collectSaleCaptureFacts({
-        inboundText: "Mi DNI es 45678912. Agencia Shalom Cayma",
+        inboundText: "Mi DNI es 45678912. Agencia Shalom Av Parra",
         inboundType: "text",
         history: [],
         contact: emptyContact,
@@ -803,7 +803,7 @@ describe("collectSaleCaptureFacts", () => {
   it("junta los cinco datos del chat", () => {
     expect(
       collectSaleCaptureFacts({
-        inboundText: "Mi DNI es 45678912. Agencia Shalom Cayma",
+        inboundText: "Mi DNI es 45678912. Agencia Shalom Av Parra",
         inboundType: "text",
         history: [
           {
@@ -826,7 +826,53 @@ describe("collectSaleCaptureFacts", () => {
       dni: "45678912",
       phone: "+51987654321",
       city: "Arequipa",
-      agency: "Cayma",
+      agency: "AV PARRA 379",
     });
+  });
+
+  it("convierte Av Parra en Arequipa al nombre exacto y no inventa si no hay una sola coincidencia", () => {
+    expect(
+      collectSaleCaptureFacts({
+        inboundText: "Av Parra",
+        inboundType: "text",
+        history: [
+          {
+            direction: "inbound",
+            messageType: "text",
+            bodyText: "Arequipa",
+          },
+          {
+            direction: "inbound",
+            messageType: "text",
+            bodyText: "Me llamo María Lentes. Mi DNI es 45678912. Agencia Shalom.",
+          },
+        ],
+        contact: emptyContact,
+        lead: null,
+        flow: null,
+      }),
+    ).toMatchObject({ city: "Arequipa", agency: "AV PARRA 379" });
+
+    expect(
+      collectSaleCaptureFacts({
+        inboundText: "Mi DNI es 45678912. Agencia Shalom Cayma",
+        inboundType: "text",
+        history: [
+          {
+            direction: "inbound",
+            messageType: "text",
+            bodyText: "Arequipa",
+          },
+          {
+            direction: "inbound",
+            messageType: "text",
+            bodyText: "Me llamo María Lentes",
+          },
+        ],
+        contact: emptyContact,
+        lead: null,
+        flow: null,
+      }),
+    ).toBeNull();
   });
 });
