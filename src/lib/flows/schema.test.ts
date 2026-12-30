@@ -20,6 +20,16 @@ describe("isMissingFlowsSchemaError", () => {
     ).toBe(true);
   });
 
+  it("detecta la tabla de varios archivos por paso", () => {
+    expect(
+      isMissingFlowsSchemaError({
+        code: "PGRST205",
+        message:
+          "Could not find the table 'public.message_flow_step_media' in the schema cache",
+      }),
+    ).toBe(true);
+  });
+
   it("no confunde otros errores", () => {
     expect(
       isMissingFlowsSchemaError({

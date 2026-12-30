@@ -154,6 +154,19 @@ export type MessageFlowStepRow = {
   updated_at: string;
 };
 
+export type MessageFlowStepMediaRow = {
+  id: string;
+  organization_id: string;
+  business_id: string;
+  flow_id: string;
+  step_id: string;
+  position: number;
+  media_kind: MessageFlowMediaKind;
+  media_path: string;
+  media_mime: string | null;
+  created_at: string;
+};
+
 export type WhatsAppConnectionRow = {
   id: string;
   organization_id: string;
@@ -369,6 +382,21 @@ export type Database = {
           media_mime?: string | null;
           created_at?: string;
           updated_at?: string;
+        }
+      >;
+      message_flow_step_media: TableDef<
+        MessageFlowStepMediaRow,
+        {
+          organization_id: string;
+          business_id: string;
+          flow_id: string;
+          step_id: string;
+          media_kind: MessageFlowMediaKind;
+          media_path: string;
+          id?: string;
+          position?: number;
+          media_mime?: string | null;
+          created_at?: string;
         }
       >;
       whatsapp_connections: TableDef<

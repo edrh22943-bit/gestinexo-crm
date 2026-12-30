@@ -91,13 +91,15 @@ Orden local / remoto (SQL Editor o CLI; el agente no aplica remoto sin OK de Dan
 6. `20261221080000_message_flows.sql` — flujos de mensajes + bucket privado `message-flow-media`
 7. `20261226050000_whatsapp_cloud_api.sql` — conversaciones, mensajes y flujo activo para Cloud API
 8. `20261230010000_business_payment_accounts.sql` — datos de Yape, BCP y Banco de la Nación
+9. `20261230020000_message_flow_step_media.sql` — varios archivos por paso de flujo
 
 Tras aplicar (2), en SQL Editor: `select proname from pg_proc where proname = 'bootstrap_new_tenant';` debe devolver una fila.
 Tras (4): `select proname from pg_proc where proname in ('claim_shalom_browser_jobs','complete_shalom_browser_job');` → 2 filas.
 Tras (6): `select tablename from pg_tables where tablename in ('message_flows','message_flow_steps');` → 2 filas; bucket `message-flow-media` en Storage.
 Tras (7): `select tablename from pg_tables where tablename in ('whatsapp_connections','whatsapp_conversations','whatsapp_messages');` → 3 filas.
 Tras (8): `select tablename from pg_tables where tablename = 'business_payment_accounts';` → 1 fila. Luego, en el CRM, abre **Datos de pago** y guarda Yape, BCP y Banco de la Nación. El código no trae esos números.
-En el proyecto `zmjszyfxitcdoxdmvtwh` la RPC bootstrap ya está aplicada. **(6) y (7) hay que aplicarlas** para Flujos y WhatsApp (el agente no aplica remoto sin autorización).
+Tras (9): `select tablename from pg_tables where tablename = 'message_flow_step_media';` → 1 fila. Sin esta tabla, cada paso sigue guardando un solo archivo.
+En el proyecto `zmjszyfxitcdoxdmvtwh` la RPC bootstrap ya está aplicada. **(6), (7) y (9) hay que aplicarlas** para Flujos, WhatsApp y varios archivos por paso (el agente no aplica remoto sin autorización).
 
 ## WhatsApp Cloud API
 
@@ -109,7 +111,7 @@ La respuesta automática **lee el mensaje del cliente y el historial**. No recor
 
 Cuando ya tiene nombre, DNI, celular y agencia, manda un resumen con esos datos y la fecha, y pregunta si el adelanto de S/ 20 va por Yape, BCP o Banco de la Nación. No pide el pantallazo hasta que el cliente elige el medio. Si ese medio está guardado en **Datos de pago**, envía esos datos. Si no está guardado, lo dice en el chat interno de WhatsApp y no inventa números.
 
-Si marcas un flujo como activo, sus textos se usan como oferta y precio. Las fotos y videos de ese flujo (o del flujo más reciente si no hay activo) se envían cuando el cliente pide pruebas o cuando no contesta. Sube JPG/PNG y MP4; WhatsApp no envía WEBP, GIF ni MOV.
+Si marcas un flujo como activo, sus textos se usan como oferta y precio. Las fotos y videos de ese flujo (o del flujo más reciente si no hay activo) se envían cuando el cliente pide pruebas o cuando no contesta. En cada paso puedes subir varias imágenes o videos a la vez; WhatsApp los manda en el orden en que se subieron. Sube JPG/PNG y MP4; WhatsApp no envía WEBP, GIF ni MOV.
 
 ### Cómo probar la respuesta en local
 
