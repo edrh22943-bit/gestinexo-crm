@@ -25,9 +25,25 @@ describe("decideSalesReply", () => {
         "Paso 2: pide el pantallazo",
       ]),
     });
+    expect(decision.body).toMatch(/^Hola\./);
+    expect(decision.body).not.toMatch(/María Lentes/);
     expect(decision.body).toMatch(/lentes/i);
     expect(decision.body).toMatch(/ciudad/i);
     expect(decision.body).not.toBe("Paso 1: pide el adelanto");
+  });
+
+  it("saluda con Hola aunque el contacto tenga nombre", () => {
+    const decision = decideSalesReply({
+      inboundText: "Hola",
+      inboundType: "text",
+      history: [],
+      contact: emptyContact,
+      lead: null,
+      flow: null,
+    });
+    expect(decision.body).toMatch(/^Hola\./);
+    expect(decision.body).not.toMatch(/Hola María/);
+    expect(decision.body).not.toMatch(/María Lentes/);
   });
 
   it("responde el precio si el cliente lo pregunta, aunque el flujo tenga otros pasos", () => {
@@ -68,6 +84,43 @@ describe("decideSalesReply", () => {
     });
     expect(decision.body).toMatch(/Arequipa/);
     expect(decision.body).toMatch(/destino/i);
+  });
+
+  it("no toma Credialtoque como ciudad en el texto de preguntas frecuentes", () => {
+    const decision = decideSalesReply({
+      inboundText:
+        "Tienes 184 preguntas frecuentes guardadas para Credialtoque.",
+      inboundType: "text",
+      history: [
+        {
+          direction: "inbound",
+          messageType: "text",
+          bodyText: "agencia Shalom Cercado",
+        },
+      ],
+      contact: {
+        name: "María Lentes",
+        documentNumber: "45678912",
+        phoneE164: "+51987654321",
+      },
+      lead: null,
+      flow: null,
+    });
+    expect(decision.body).not.toMatch(/envío a Credialtoque/i);
+    expect(decision.body).not.toMatch(/Seguimos con el envío a Credialtoque/);
+    expect(decision.body).toMatch(/A qué ciudad te lo enviamos/i);
+  });
+
+  it("acepta Arequipa como ciudad cuando el mensaje la nombra", () => {
+    const decision = decideSalesReply({
+      inboundText: "envio a Arequipa",
+      inboundType: "text",
+      history: [],
+      contact: emptyContact,
+      lead: null,
+      flow: null,
+    });
+    expect(decision.body).toMatch(/Arequipa/);
   });
 
   it("pide los datos que faltan y no inventa un paso rígido", () => {
