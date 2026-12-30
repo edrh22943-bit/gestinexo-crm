@@ -73,7 +73,7 @@ describe("decideSalesReply", () => {
     expect(decision.body).not.toMatch(/pantallazo/i);
   });
 
-  it("habla de envío a destino cuando el cliente da la ciudad", () => {
+  it("habla de envío gratis cuando el cliente da la ciudad", () => {
     const decision = decideSalesReply({
       inboundText: "Arequipa",
       inboundType: "text",
@@ -83,7 +83,8 @@ describe("decideSalesReply", () => {
       flow: null,
     });
     expect(decision.body).toMatch(/Arequipa/);
-    expect(decision.body).toMatch(/destino/i);
+    expect(decision.body).toMatch(/gratis/i);
+    expect(decision.body).not.toMatch(/destino/i);
   });
 
   it("no toma Credialtoque como ciudad en el texto de preguntas frecuentes", () => {
@@ -185,5 +186,252 @@ describe("follow-up copy", () => {
       lead: null,
     });
     expect(body).toMatch(/S\/79|S\/ 79/);
+    expect(body).toMatch(/gratis/i);
+    expect(body).not.toMatch(/pago a destino/i);
+  });
+});
+
+const flowWithPrice = flowKnowledgeFromTexts([
+  "Lentes clásicos S/ 79 con envío Shalom",
+]);
+
+function replyTo(inboundText: string) {
+  return decideSalesReply({
+    inboundText,
+    inboundType: "text",
+    history: [],
+    contact: emptyContact,
+    lead: null,
+    flow: flowWithPrice,
+  });
+}
+
+describe("preguntas frecuentes de venta", () => {
+  const cases: Array<{ question: string; expect: RegExp }> = [
+    {
+      question: "Qué incluye el kit de lentes y cómo es el servicio de envío.",
+      expect: /negro polarizado.*gratis/i,
+    },
+    {
+      question:
+        "El kit 6 en 1 permite usar lentes graduados y cómo funciona el sistema de clips.",
+      expect: /optica|medida/i,
+    },
+    {
+      question: "Se pueden cambiar o personalizar las lentes del Kit 6 en 1.",
+      expect: /configurados/i,
+    },
+    {
+      question:
+        "Se venden los componentes por separado o solo como kit completo.",
+      expect: /kit completo/i,
+    },
+    {
+      question: "Se venden los lentes de forma individual.",
+      expect: /kit completo/i,
+    },
+    {
+      question: "Qué incluye el Kit 6 en 1.",
+      expect: /negro polarizado.*amarillo noche.*azul espejo.*plata espejo.*marr[oó]n/i,
+    },
+    {
+      question: "De qué material están hechas las monturas y qué cubre la garantía.",
+      expect: /acetato/i,
+    },
+    {
+      question: "Qué características tiene el Lentes 6 en 1.",
+      expect: /UV400|polarizados/i,
+    },
+    {
+      question: "De qué color es la montura principal.",
+      expect: /negra/i,
+    },
+    {
+      question: "Son imantados los modelos.",
+      expect: /imantados/i,
+    },
+    {
+      question: "Tienen otros modelos o versiones para niños.",
+      expect: /ninos|catálogo|catalogo/i,
+    },
+    {
+      question: "Tienen lentes para cabezas grandes o que no aprieten.",
+      expect: /flex|9818/i,
+    },
+    {
+      question: "Los lentes 6 en 1 incluyen tiras cambiables.",
+      expect: /tiras/i,
+    },
+    {
+      question: "Cómo se realiza el cambio de lentes.",
+      expect: /arriba hacia abajo/i,
+    },
+    {
+      question: "Cómo debo limpiar mis lentes.",
+      expect: /jab[oó]n/i,
+    },
+    {
+      question: "Los lentes vienen con medida.",
+      expect: /[oó]ptica/i,
+    },
+    {
+      question: "Los lentes 6en1 tienen medida automática.",
+      expect: /no existe medida autom[aá]tica/i,
+    },
+    {
+      question: "Puedo usar mis lentes bifocales en la montura.",
+      expect: /bifocal/i,
+    },
+    {
+      question: "Dónde encuentro la medida de mis lentes actuales.",
+      expect: /brazo/i,
+    },
+    {
+      question: "Dónde está el código si perdí el empaque.",
+      expect: /brazo/i,
+    },
+    {
+      question: "Qué información necesito para el envío.",
+      expect: /nombre completo.*DNI.*celular.*agencia Shalom/i,
+    },
+    {
+      question: "Cómo funciona el proceso de compra y entrega.",
+      expect: /adelanto es S\/ 20/i,
+    },
+    {
+      question: "Cuál es el tiempo de entrega.",
+      expect: /2 a 3 d[ií]as h[aá]biles/i,
+    },
+    {
+      question: "Desde dónde realizan los envíos.",
+      expect: /Tacna/i,
+    },
+    {
+      question: "Cómo verifican el tamaño antes del envío.",
+      expect: /brazo/i,
+    },
+    {
+      question: "Qué sucede si no puedo recoger inmediatamente.",
+      expect: /saldo pendiente/i,
+    },
+    {
+      question: "Cómo funciona el pago final al recoger.",
+      expect: /saldo.*gratis/i,
+    },
+    {
+      question: "Cómo encuentro la agencia SHALOM más cercana.",
+      expect: /ubicaci[oó]n/i,
+    },
+    {
+      question: "Cómo se selecciona agencia para provincias.",
+      expect: /provincias/i,
+    },
+    {
+      question: "Qué hago si el paquete no está a mi nombre.",
+      expect: /nombre/i,
+    },
+    {
+      question: "Cuánto tarda y qué hago si hay retraso.",
+      expect: /agencia|inventario/i,
+    },
+    {
+      question: "Ofrecen descuentos por varios modelos.",
+      expect: /negocian/i,
+    },
+    {
+      question: "Dónde están ubicados y por qué esos precios.",
+      expect: /zona franca/i,
+    },
+    {
+      question: "Qué cubre la garantía.",
+      expect: /transporte/i,
+    },
+    {
+      question: "Los lentes 6 en 1 tienen garantía.",
+      expect: /garant[ií]a/i,
+    },
+    {
+      question: "Cómo garantizan la calidad antes de vender.",
+      expect: /probamos/i,
+    },
+  ];
+
+  it.each(cases)("contesta: $question", ({ question, expect: pattern }) => {
+    const decision = replyTo(question);
+    expect(decision.body).toMatch(pattern);
+    expect(decision.body).not.toMatch(/destino/i);
+    expect(decision.body).not.toMatch(/dorad/i);
+    expect(decision.body).not.toMatch(/clara, negra/i);
+    expect(decision.body).not.toMatch(/Te leí/i);
+    expect(decision.body).not.toMatch(/ciudad Ninos|Ninos|El Envio|Cabezas Grandes/i);
+  });
+});
+
+describe("ramas que antes fallaban", () => {
+  it("dice que el envío es gratis", () => {
+    const decision = replyTo("el envío es gratis?");
+    expect(decision.body).toMatch(/gratis/i);
+    expect(decision.body).not.toMatch(/destino/i);
+    expect(decision.body).not.toMatch(/flete se paga/i);
+  });
+
+  it("contesta el plazo cuando preguntan cuánto tarda en llegar", () => {
+    const decision = replyTo("cuánto tarda en llegar");
+    expect(decision.body).toMatch(/2 a 3 d[ií]as h[aá]biles/i);
+    expect(decision.body).not.toMatch(/S\/ 79/);
+    expect(decision.body).not.toMatch(/precio/i);
+  });
+
+  it("nombra los clips del kit 6 en 1", () => {
+    const decision = replyTo("qué clips trae");
+    expect(decision.body).toMatch(/negro polarizado/i);
+    expect(decision.body).toMatch(/amarillo noche/i);
+    expect(decision.body).toMatch(/azul espejo/i);
+    expect(decision.body).toMatch(/plata espejo/i);
+    expect(decision.body).toMatch(/marr[oó]n/i);
+    expect(decision.body).not.toMatch(/dorad/i);
+  });
+
+  it("ofrece modelos para niños y no toma Ninos como ciudad", () => {
+    const decision = replyTo("tienen modelos para niños");
+    expect(decision.body).toMatch(/ninos|niños/i);
+    expect(decision.body).toMatch(/catalogo|catálogo/i);
+    expect(decision.body).not.toMatch(/envio a Ninos/i);
+    expect(decision.body).not.toMatch(/Anotado, envío a Ninos/i);
+  });
+
+  it("pide los datos de envío y no toma El Envio como ciudad", () => {
+    const decision = replyTo("qué información necesito para el envío");
+    expect(decision.body).toMatch(/nombre completo/i);
+    expect(decision.body).toMatch(/DNI/);
+    expect(decision.body).toMatch(/celular/i);
+    expect(decision.body).toMatch(/agencia Shalom/i);
+    expect(decision.body).not.toMatch(/El Envio/i);
+  });
+
+  it("explica el pago final al recoger y no el adelanto", () => {
+    const decision = replyTo("cómo funciona el pago final al recoger");
+    expect(decision.body).toMatch(/saldo/i);
+    expect(decision.body).toMatch(/gratis/i);
+    expect(decision.body).not.toMatch(/adelanto es de S\/ 20/i);
+  });
+
+  it("recomienda talla para cabezas grandes y no anota esa ciudad", () => {
+    const decision = replyTo("tienen lentes para cabezas grandes");
+    expect(decision.body).toMatch(/flex|9818/i);
+    expect(decision.body).not.toMatch(/Cabezas Grandes/i);
+  });
+
+  it("explica la agencia en provincias y no toma Provincias como ciudad", () => {
+    const decision = replyTo("cómo se selecciona agencia para provincias");
+    expect(decision.body).toMatch(/provincias/i);
+    expect(decision.body).toMatch(/agencia/i);
+    expect(decision.body).not.toMatch(/envio a Provincias/i);
+  });
+
+  it("conserva el precio S/ 79 del flujo cuando preguntan el costo", () => {
+    const decision = replyTo("¿Cuánto cuestan?");
+    expect(decision.body).toMatch(/S\/79|S\/ 79/);
+    expect(decision.body).toMatch(/gratis/i);
   });
 });

@@ -3,6 +3,8 @@
  * No recorre pasos fijos de un flujo.
  */
 
+import { FREE_SHIPPING_LINE, matchSalesFaq } from "./sales-faq";
+
 export type SalesTurn = {
   direction: "inbound" | "outbound";
   messageType: string;
@@ -122,17 +124,26 @@ export function flowKnowledgeFromTexts(texts: string[]): SalesFlowKnowledge {
   return { texts: cleaned, priceHints: extractPriceHints(cleaned) };
 }
 
+function knownCityFromCandidate(candidate: string): string | null {
+  const known = PERU_CITIES.find(
+    (city) => candidate === city || candidate.startsWith(`${city} `),
+  );
+  return known ? titleCity(known) : null;
+}
+
 function extractCity(text: string): string | null {
   const normalized = normalizeSalesText(text);
   const labeled = normalized.match(
-    /(?:soy de|vivo en|estoy en|envio a|enviar a|mandar a|ciudad de|para)\s+([a-z ]{3,30})/,
+    /(?:soy de|vivo en|estoy en|envio a|enviar a|mandar a|ciudad de)\s+([a-z ]{3,30})/,
   );
   if (labeled?.[1]) {
-    const candidate = labeled[1].trim();
-    const known = PERU_CITIES.find(
-      (city) => candidate === city || candidate.startsWith(`${city} `),
-    );
-    if (known) return titleCity(known);
+    const known = knownCityFromCandidate(labeled[1].trim());
+    if (known) return known;
+  }
+  const paraCity = normalized.match(/\bpara\s+([a-z ]{3,30})$/);
+  if (paraCity?.[1]) {
+    const known = knownCityFromCandidate(paraCity[1].trim());
+    if (known) return known;
   }
   for (const city of PERU_CITIES) {
     const pattern = new RegExp(`(?:^|\\b)${city}(?:\\b|$)`);
@@ -215,9 +226,7 @@ function collectFacts(input: SalesReplyInput): SalesFacts {
       input.inboundType === "image" ||
       historyHasImage ||
       (input.inboundText ?? "").toLowerCase().includes("[imagen]"),
-    askedPrice: /precio|cuanto|cuesta|costo|vale|oferta/.test(
-      normalizeSalesText(blob),
-    ),
+    askedPrice: asksPrice(normalizeSalesText(blob)),
   };
 }
 
@@ -261,6 +270,19 @@ function matches(text: string, pattern: RegExp): boolean {
   return pattern.test(normalizeSalesText(text));
 }
 
+function asksPrice(normalized: string): boolean {
+  if (/tarda|demora|tiempo de entrega|plazo/.test(normalized)) return false;
+  if (/cuanto falta|falta pagar/.test(normalized)) return false;
+  return /precio|cuanto|cuesta|costo|vale|oferta/.test(normalized);
+}
+
+function asksDeposit(normalized: string): boolean {
+  if (/pago final|al recoger|pago al recoger/.test(normalized)) return false;
+  return /yape|adelanto|sena|deposito|como pago|pagar|\bpago\b|te pago/.test(
+    normalized,
+  );
+}
+
 /**
  * Elige una respuesta en español según lo que escribió el cliente.
  */
@@ -281,7 +303,7 @@ export function decideSalesReply(input: SalesReplyInput): SalesReplyDecision {
 
   if (
     (lead?.shalomGuide || lead?.shalomTracking) &&
-    matches(text, /guia|tracking|donde esta|cuando llega|ya salio|envio/)
+    matches(text, /guia|tracking|donde esta|cuando llega|ya salio|seguimiento/)
   ) {
     const guide = lead.shalomGuide ? `Guía: ${lead.shalomGuide}.` : "";
     const tracking = lead.shalomTracking
@@ -313,31 +335,36 @@ export function decideSalesReply(input: SalesReplyInput): SalesReplyDecision {
     };
   }
 
-  if (matches(text, /precio|cuanto|cuesta|costo|vale|oferta/)) {
+  const faqAnswer = matchSalesFaq(normalizeSalesText(text));
+  if (faqAnswer) {
+    return { body: faqAnswer, sendTrustMedia: false };
+  }
+
+  if (asksPrice(normalizeSalesText(text))) {
     const cityBit = facts.city
-      ? ` El envío a ${facts.city} va por Shalom y el flete se paga a destino.`
-      : " El envío es por Shalom a todo el Perú y se paga a destino.";
+      ? ` El envío a ${facts.city} por Shalom es gratis.`
+      : ` ${FREE_SHIPPING_LINE}`;
     return {
       body: `${priceLine(input)}${cityBit} Si te parece, te indico el adelanto para separarlo.`,
       sendTrustMedia: false,
     };
   }
 
-  if (matches(text, /ciudad|envio|enviar|llega|shalom|provincia|flete|destino/)) {
+  if (matches(text, /ciudad|envio|enviar|llega|shalom|provincia|flete|destino|gratis/)) {
     if (facts.city) {
       const missing = missingDataLine(facts);
       return {
-        body: `Perfecto, enviamos a ${facts.city} por Shalom. El pago del envío es a destino, en la agencia. ${missing ?? "Ya tengo tus datos; el siguiente paso es el adelanto."}`.trim(),
+        body: `Perfecto, enviamos a ${facts.city} por Shalom. ${FREE_SHIPPING_LINE} ${missing ?? "Ya tengo tus datos; el siguiente paso es el adelanto."}`.trim(),
         sendTrustMedia: false,
       };
     }
     return {
-      body: "Enviamos por Shalom a todo el Perú. El cliente paga el flete a destino, al recoger. ¿A qué ciudad te lo mando?",
+      body: `${FREE_SHIPPING_LINE} ¿A qué ciudad te lo mando?`,
       sendTrustMedia: false,
     };
   }
 
-  if (matches(text, /yape|adelanto|sena|deposito|como pago|pagar|\bpago\b|te pago/)) {
+  if (asksDeposit(normalizeSalesText(text))) {
     const amount = depositAmount(input);
     return {
       body: `Para separar el pedido el adelanto es de S/ ${formatSoles(amount)} por Yape. Cuando pagues, envíame el pantallazo por aquí. El saldo se paga cuando llega a tu ciudad.`,
@@ -408,7 +435,7 @@ export function decideSalesReply(input: SalesReplyInput): SalesReplyDecision {
   if (facts.city && matches(text, new RegExp(normalizeSalesText(facts.city)))) {
     const missing = missingDataLine(facts);
     return {
-      body: `Anotado, envío a ${facts.city} por Shalom, pago a destino. ${missing ?? `Si avanzamos, el adelanto es S/ ${formatSoles(depositAmount(input))}.`}`,
+      body: `Anotado, envío a ${facts.city} por Shalom, envío gratis. ${missing ?? `Si avanzamos, el adelanto es S/ ${formatSoles(depositAmount(input))}.`}`,
       sendTrustMedia: false,
     };
   }
@@ -417,7 +444,7 @@ export function decideSalesReply(input: SalesReplyInput): SalesReplyDecision {
     matches(text, /hola|buenas|buenos dias|buenas tardes|buenas noches|info|informacion|quiero|lentes|catalogo|modelo/)
   ) {
     return {
-      body: `Hola. Vendemos lentes y los enviamos por Shalom a todo el Perú. El flete se paga a destino. ${priceLine(input)} ¿A qué ciudad te los mando?`,
+      body: `Hola. Vendemos lentes y los enviamos por Shalom a todo el Perú. ${FREE_SHIPPING_LINE} ${priceLine(input)} ¿A qué ciudad te los mando?`,
       sendTrustMedia: false,
     };
   }
@@ -445,7 +472,7 @@ export function decideSalesReply(input: SalesReplyInput): SalesReplyDecision {
   }
 
   return {
-    body: "Hola. Vendemos lentes con envío Shalom a todo el Perú. Cuéntame qué modelo buscas y a qué ciudad lo enviamos.",
+    body: `Hola. Vendemos lentes con envío Shalom a todo el Perú. ${FREE_SHIPPING_LINE} Cuéntame qué modelo buscas y a qué ciudad lo enviamos.`,
     sendTrustMedia: false,
   };
 }
@@ -471,6 +498,7 @@ export function buildFollowUpOffer(input: {
   );
   const offer =
     offerFromFlow ??
-    "Te dejo la oferta: lentes con envío Shalom a todo el Perú, pago a destino.";
-  return `${offer} ${price} El adelanto habitual es S/ ${formatSoles(input.lead?.depositAmount && input.lead.depositAmount > 0 ? input.lead.depositAmount : DEFAULT_DEPOSIT_SOLES)} por Yape. Si te interesa, respóndeme y seguimos.`;
+    "Te dejo la oferta: lentes con envío Shalom gratis a todo el Perú.";
+  const shipping = /gratis/i.test(offer) ? "" : ` ${FREE_SHIPPING_LINE}`;
+  return `${offer}${shipping} ${price} El adelanto habitual es S/ ${formatSoles(input.lead?.depositAmount && input.lead.depositAmount > 0 ? input.lead.depositAmount : DEFAULT_DEPOSIT_SOLES)} por Yape. Si te interesa, respóndeme y seguimos.`;
 }

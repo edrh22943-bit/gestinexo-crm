@@ -103,7 +103,7 @@ Variables en `.env.local` (solo servidor): `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_AP
 Webhook: `GET/POST /api/webhooks/whatsapp`. Meta exige una URL **pública HTTPS**; `localhost` no recibe eventos reales.
 En `/whatsapp` ves el estado (sin mostrar secretos) y las conversaciones.
 
-La respuesta automática **lee el mensaje del cliente y el historial**. No recorre los pasos del flujo uno por uno. Contesta en español sobre lentes, precio, ciudad, envío Shalom con pago a destino, datos (nombre, DNI, celular, agencia), adelanto, guía, saldo y clave.
+La respuesta automática **lee el mensaje del cliente y el historial**. No recorre los pasos del flujo uno por uno. Contesta en español sobre el kit 6 en 1, clips, garantía, plazos, catálogo, precio, ciudad, envío Shalom gratis a todo el Perú, datos (nombre, DNI, celular, agencia), adelanto, guía, saldo y clave.
 
 Si marcas un flujo como activo, sus textos se usan como oferta y precio. Las fotos y videos de ese flujo (o del flujo más reciente si no hay activo) se envían cuando el cliente pide pruebas o cuando no contesta. Sube JPG/PNG y MP4; WhatsApp no envía WEBP, GIF ni MOV.
 
@@ -111,7 +111,7 @@ Si marcas un flujo como activo, sus textos se usan como oferta y precio. Las fot
 
 1. Deja `npm run dev` en marcha, con las variables de WhatsApp y Supabase en `.env.local`.
 2. En Meta el webhook debe apuntar a una URL HTTPS pública (túnel) hacia `/api/webhooks/whatsapp`.
-3. Desde el teléfono, escribe por ejemplo: `Hola, quiero lentes` o `¿Cuánto cuestan?` o `Arequipa`.
+3. Desde el teléfono, escribe por ejemplo: `Hola, quiero lentes`, `¿Cuánto cuestan?`, `Arequipa`, `el envío es gratis?`, `cuánto tarda en llegar`, `qué clips trae`, `tienen modelos para niños` o `qué información necesito para el envío`.
 4. La respuesta debe hablar de eso, no repetir un paso fijo ni «Un asesor continuará la conversación».
 5. Mira el hilo en `/whatsapp`.
 
