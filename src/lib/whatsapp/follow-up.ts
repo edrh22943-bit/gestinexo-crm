@@ -35,6 +35,7 @@ export function decideFollowUp(input: {
   messages: FollowUpMessage[];
   now: Date;
   waitMs?: number;
+  startedAt?: Date;
 }): FollowUpKind | null {
   const waitMs = input.waitMs ?? DEFAULT_FOLLOWUP_WAIT_MS;
   const ordered = [...input.messages].sort(
@@ -65,7 +66,10 @@ export function decideFollowUp(input: {
 
   const lastSuccessful = successfulOutbound[successfulOutbound.length - 1]!;
   const nowMs = input.now.getTime();
-  if (nowMs - timeMs(lastSuccessful.createdAt) < waitMs) return null;
+  const dueAt = timeMs(lastSuccessful.createdAt) + waitMs;
+  if (nowMs < dueAt) return null;
+  // Un seguimiento que venció con el CRM apagado no se dispara al arrancar.
+  if (input.startedAt && dueAt < input.startedAt.getTime()) return null;
 
   const sentReminder = successfulOutbound.some(
     (row) => row.messageType === FOLLOWUP_REMINDER_TYPE,

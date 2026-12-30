@@ -9,17 +9,16 @@ import {
   buildFollowUpOffer,
   buildFollowUpReminder,
 } from "./sales-reply";
-import type { SendMediaFn, SendTextFn } from "./webhook";
-import { sendTrustMediaFiles } from "./webhook";
+import type { SendTextFn } from "./webhook";
 import type { WhatsAppWebhookStore } from "./store";
 
 export async function processWhatsAppFollowUps(input: {
   store: WhatsAppWebhookStore;
   env: WhatsAppEnv;
   sendText: SendTextFn;
-  sendMedia?: SendMediaFn;
   now?: Date;
   waitMs?: number;
+  startedAt?: Date;
 }): Promise<{ reminders: number; offers: number }> {
   const now = input.now ?? new Date();
   const waitMs = input.waitMs ?? followUpWaitMs();
@@ -33,6 +32,7 @@ export async function processWhatsAppFollowUps(input: {
       messages: row.messages,
       now,
       waitMs,
+      startedAt: input.startedAt,
     });
     if (!kind) continue;
 
@@ -75,26 +75,6 @@ export async function processWhatsAppFollowUps(input: {
     });
 
     if (kind === "offer") {
-      const files = await input.store.loadTrustMedia(row.tenant);
-      const mediaResults = await sendTrustMediaFiles({
-        to: row.conversation.customerWaId,
-        files,
-        sendMedia: input.sendMedia,
-        canSend,
-      });
-      for (const media of mediaResults) {
-        await input.store.insertOutboundMessage({
-          tenant: row.tenant,
-          conversation: row.conversation,
-          bodyText:
-            media.file.caption ||
-            (media.file.kind === "image" ? "[Imagen]" : "[Video]"),
-          providerMessageId: media.providerMessageId,
-          status: media.status,
-          errorMessage: media.error,
-          messageType: media.file.kind,
-        });
-      }
       offers += 1;
     } else {
       reminders += 1;

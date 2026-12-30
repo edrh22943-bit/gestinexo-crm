@@ -18,7 +18,11 @@ export async function register() {
     "./lib/whatsapp/supabase-store"
   );
 
+  const startedAt = new Date();
+  let running = false;
   const tick = async () => {
+    if (running) return;
+    running = true;
     try {
       const env = getWhatsAppEnv();
       const senders = createWhatsAppSenders(env);
@@ -26,10 +30,12 @@ export async function register() {
         store: createSupabaseWhatsAppStore(),
         env,
         sendText: senders.sendText,
-        sendMedia: senders.sendMedia,
+        startedAt,
       });
     } catch {
       // El CRM puede arrancar sin Supabase; el recordatorio reintenta luego.
+    } finally {
+      running = false;
     }
   };
 

@@ -34,7 +34,6 @@ async function run(request: Request) {
       store: createSupabaseWhatsAppStore(),
       env,
       sendText: senders.sendText,
-      sendMedia: senders.sendMedia,
       waitMs,
     });
     return Response.json({ ok: true, ...result });
