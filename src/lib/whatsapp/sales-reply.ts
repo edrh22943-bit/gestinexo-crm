@@ -188,13 +188,61 @@ function extractPhone(text: string): string | null {
 
 function extractName(text: string): string | null {
   const match = text.match(
-    /(?:me llamo|mi nombre es|soy)\s+([A-Za-zÁÉÍÓÚáéíóúÑñ ]{2,40})/i,
+    /(?:me llamo|mi nombre(?: completo)? es|soy|nombre(?: completo)?\s*[:\-])\s+([A-Za-zÁÉÍÓÚáéíóúÑñ ]{2,60})/i,
   );
   if (!match?.[1]) return null;
-  const name = match[1].trim();
+  const name = match[1].trim().replace(/\s+/g, " ");
   const normalized = normalizeSalesText(name);
   if (PERU_CITIES.includes(normalized) || normalized.startsWith("de ")) {
     return null;
+  }
+  return name;
+}
+
+function looksLikeFullName(text: string): string | null {
+  const trimmed = text.trim().replace(/\s+/g, " ");
+  if (!trimmed || trimmed.includes("?") || /\d/.test(trimmed)) return null;
+  if (
+    !/^[A-Za-zÁÉÍÓÚáéíóúÑñ]+(?:[ '\-][A-Za-zÁÉÍÓÚáéíóúÑñ]+)+$/.test(trimmed)
+  ) {
+    return null;
+  }
+  const words = trimmed.split(" ");
+  if (words.length < 2 || words.length > 6) return null;
+  const normalized = normalizeSalesText(trimmed);
+  if (PERU_CITIES.includes(normalized) || extractCity(trimmed)) return null;
+  if (
+    /\b(shalom|agencia|dni|celular|yape|bcp|nacion|hola|buenas|lentes|envio|precio|ciudad|gracias|nombre)\b/.test(
+      normalized,
+    )
+  ) {
+    return null;
+  }
+  if (matchSalesFaq(normalized) || detectPaymentMethod(trimmed)) return null;
+  return trimmed;
+}
+
+/** El nombre del pedido sale de lo que escribió el cliente, no del perfil de WhatsApp. */
+function collectCustomerName(input: SalesReplyInput): string | null {
+  const turns: SalesTurn[] = [
+    ...input.history,
+    {
+      direction: "inbound",
+      messageType: input.inboundType,
+      bodyText: input.inboundText,
+    },
+  ];
+  let name: string | null = null;
+  for (const turn of turns) {
+    if (turn.direction !== "inbound") continue;
+    const text = turn.bodyText ?? "";
+    const explicit = extractName(text);
+    if (explicit) {
+      name = explicit;
+      continue;
+    }
+    const bare = looksLikeFullName(text);
+    if (bare) name = bare;
   }
   return name;
 }
@@ -304,12 +352,6 @@ function collectAgency(input: SalesReplyInput): string | null {
   return agency;
 }
 
-function usableContactName(name: string | null): string | null {
-  if (!name) return null;
-  if (/^whatsapp\s/i.test(name)) return null;
-  return name;
-}
-
 type SalesFacts = {
   city: string | null;
   dni: string | null;
@@ -347,7 +389,7 @@ function collectFacts(input: SalesReplyInput): SalesFacts {
     city: collectCity(input),
     dni: input.contact.documentNumber || extractDni(blob),
     phone: input.contact.phoneE164 || extractPhone(blob),
-    name: usableContactName(input.contact.name) || extractName(blob),
+    name: collectCustomerName(input),
     agency: collectAgency(input) || input.contact.shalomAgency || null,
     sentImage:
       input.inboundType === "image" ||
@@ -587,6 +629,7 @@ export function decideSalesReply(input: SalesReplyInput): SalesReplyDecision {
   const providedData =
     extractDni(text) ||
     extractName(text) ||
+    looksLikeFullName(text) ||
     extractAgency(text) ||
     providedSede ||
     (extractPhone(text) && /\d{8,}/.test(text));

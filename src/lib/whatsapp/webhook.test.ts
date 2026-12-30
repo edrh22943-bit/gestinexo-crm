@@ -198,7 +198,7 @@ describe("WhatsApp webhook POST", () => {
 
     const firstPayload = structuredClone(inboundTextWebhookFixture);
     firstPayload.entry[0]!.changes[0]!.value.messages[0]!.text.body =
-      "Mi DNI es 45678912. Agencia Shalom Cayma";
+      "Me llamo María Lentes. Mi DNI es 45678912. Agencia Shalom Cayma";
     await handleWhatsAppWebhookPost({
       ...signedPost(firstPayload),
       env: configuredEnv,
@@ -207,6 +207,7 @@ describe("WhatsApp webhook POST", () => {
     });
     const summary = sendText.mock.calls[0]?.[0]?.body as string;
     expect(summary).toMatch(/Resumen de tu pedido/i);
+    expect(summary).toMatch(/María Lentes/);
     expect(summary).toMatch(/45678912/);
     expect(summary).toMatch(/Agencia Shalom: Cayma/);
     expect(summary).toMatch(/Yape, BCP o Banco de la Nación/);
@@ -326,10 +327,13 @@ describe("WhatsApp webhook POST", () => {
   it("guarda nombre, DNI, celular, ciudad y agencia y registra la venta", async () => {
     const store = new MemoryWhatsAppStore();
     store.boundPhoneNumberId = FIXTURE_PHONE_NUMBER_ID;
-    const sendText = vi.fn(async () => ({
-      ok: true as const,
-      providerMessageId: "wamid.SALE",
-    }));
+    const sendText = vi.fn(async (input: { to: string; body: string }) => {
+      void input;
+      return {
+        ok: true as const,
+        providerMessageId: "wamid.SALE",
+      };
+    });
 
     const cityPayload = structuredClone(inboundTextWebhookFixture);
     cityPayload.entry[0]!.changes[0]!.value.messages[0]!.id =
@@ -354,9 +358,24 @@ describe("WhatsApp webhook POST", () => {
       store,
       sendText,
     });
+    expect(sendText.mock.calls.at(-1)?.[0]?.body).toMatch(/nombre completo/i);
+    expect(store.leads).toHaveLength(0);
+    expect(store.contacts[0]?.name).toBe("María Lentes");
+
+    const namePayload = structuredClone(inboundTextWebhookFixture);
+    namePayload.entry[0]!.changes[0]!.value.messages[0]!.id =
+      "wamid.FIXTURE_NAME";
+    namePayload.entry[0]!.changes[0]!.value.messages[0]!.text.body =
+      "Lucía Vargas Soto";
+    await handleWhatsAppWebhookPost({
+      ...signedPost(namePayload),
+      env: configuredEnv,
+      store,
+      sendText,
+    });
 
     expect(store.contacts[0]).toMatchObject({
-      name: "María Lentes",
+      name: "Lucía Vargas Soto",
       documentNumber: "45678912",
       phone: "+51987654321",
       city: "Arequipa",
@@ -402,6 +421,18 @@ describe("WhatsApp webhook POST", () => {
       "Mi DNI es 45678912. Agencia Shalom Cayma";
     await handleWhatsAppWebhookPost({
       ...signedPost(dataPayload),
+      env: configuredEnv,
+      store,
+      sendText,
+    });
+
+    const namePayload = structuredClone(inboundTextWebhookFixture);
+    namePayload.entry[0]!.changes[0]!.value.messages[0]!.id =
+      "wamid.FIXTURE_NAME_2";
+    namePayload.entry[0]!.changes[0]!.value.messages[0]!.text.body =
+      "Me llamo María Lentes";
+    await handleWhatsAppWebhookPost({
+      ...signedPost(namePayload),
       env: configuredEnv,
       store,
       sendText,
