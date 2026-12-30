@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { formatLeadAmount } from "@/lib/leads/amount";
-import { formatPaymentStatus } from "@/lib/leads/payment";
+import {
+  formatLeadPaymentReview,
+  leadProofPresent,
+} from "@/lib/leads/payment";
 import type { LeadRow as Lead } from "@/types/database";
 import type { LeadFormOption } from "./lead-create-form";
 import { LeadRow } from "./lead-row";
@@ -33,7 +36,10 @@ export function LeadsPanel({
     if (!q) return items;
     return items.filter(({ lead, contactName, stageName }) => {
       const amountLabel = formatLeadAmount(lead.amount);
-      const paymentLabel = formatPaymentStatus(lead.payment_status);
+      const paymentLabel = formatLeadPaymentReview(
+        lead.payment_status,
+        leadProofPresent(lead),
+      );
       const haystack = [
         lead.title,
         contactName,

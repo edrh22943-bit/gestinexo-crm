@@ -301,6 +301,7 @@ describe("WhatsApp webhook POST", () => {
   it("updates outbound status from a delivery webhook", async () => {
     const store = new MemoryWhatsAppStore();
     store.messages.push({
+      id: "msg-status-1",
       providerMessageId: "wamid.FIXTURE_OUTBOUND_1",
       direction: "outbound",
       bodyText: "hola",
@@ -308,6 +309,8 @@ describe("WhatsApp webhook POST", () => {
       conversationId: "conv-1",
       messageType: "text",
       createdAt: "2026-12-28T18:00:00.000Z",
+      mediaPath: null,
+      mediaMime: null,
     });
 
     const result = await handleWhatsAppWebhookPost({
@@ -318,5 +321,155 @@ describe("WhatsApp webhook POST", () => {
     });
     expect(result.status).toBe(200);
     expect(store.messages[0]?.status).toBe("delivered");
+  });
+
+  it("guarda nombre, DNI, celular, ciudad y agencia y registra la venta", async () => {
+    const store = new MemoryWhatsAppStore();
+    store.boundPhoneNumberId = FIXTURE_PHONE_NUMBER_ID;
+    const sendText = vi.fn(async () => ({
+      ok: true as const,
+      providerMessageId: "wamid.SALE",
+    }));
+
+    const cityPayload = structuredClone(inboundTextWebhookFixture);
+    cityPayload.entry[0]!.changes[0]!.value.messages[0]!.id =
+      "wamid.FIXTURE_CITY";
+    cityPayload.entry[0]!.changes[0]!.value.messages[0]!.text.body = "Arequipa";
+    await handleWhatsAppWebhookPost({
+      ...signedPost(cityPayload),
+      env: configuredEnv,
+      store,
+      sendText,
+    });
+    expect(store.leads).toHaveLength(0);
+
+    const dataPayload = structuredClone(inboundTextWebhookFixture);
+    dataPayload.entry[0]!.changes[0]!.value.messages[0]!.id =
+      "wamid.FIXTURE_DATA";
+    dataPayload.entry[0]!.changes[0]!.value.messages[0]!.text.body =
+      "Mi DNI es 45678912. Agencia Shalom Cayma";
+    await handleWhatsAppWebhookPost({
+      ...signedPost(dataPayload),
+      env: configuredEnv,
+      store,
+      sendText,
+    });
+
+    expect(store.contacts[0]).toMatchObject({
+      name: "María Lentes",
+      documentNumber: "45678912",
+      phone: "+51987654321",
+      city: "Arequipa",
+      shalomAgency: "Cayma",
+    });
+    expect(store.leads).toHaveLength(1);
+    expect(store.leads[0]?.paymentStatus).toBe("pendiente_adelanto");
+    expect(store.leads[0]?.paymentProofPath).toBeNull();
+    expect(store.shalomJobs).toHaveLength(0);
+  });
+
+  it("descarga el pantallazo, lo deja en revisión y no aprueba el pago ni encola Shalom", async () => {
+    const store = new MemoryWhatsAppStore();
+    store.boundPhoneNumberId = FIXTURE_PHONE_NUMBER_ID;
+    const sendText = vi.fn(async (input: { to: string; body: string }) => {
+      void input;
+      return {
+        ok: true as const,
+        providerMessageId: "wamid.PROOF",
+      };
+    });
+    const downloadMedia = vi.fn(async () => ({
+      ok: true as const,
+      bytes: new Uint8Array([0xff, 0xd8, 0xff]),
+      mime: "image/jpeg",
+    }));
+
+    const cityPayload = structuredClone(inboundTextWebhookFixture);
+    cityPayload.entry[0]!.changes[0]!.value.messages[0]!.id =
+      "wamid.FIXTURE_CITY_2";
+    cityPayload.entry[0]!.changes[0]!.value.messages[0]!.text.body = "Arequipa";
+    await handleWhatsAppWebhookPost({
+      ...signedPost(cityPayload),
+      env: configuredEnv,
+      store,
+      sendText,
+    });
+
+    const dataPayload = structuredClone(inboundTextWebhookFixture);
+    dataPayload.entry[0]!.changes[0]!.value.messages[0]!.id =
+      "wamid.FIXTURE_DATA_2";
+    dataPayload.entry[0]!.changes[0]!.value.messages[0]!.text.body =
+      "Mi DNI es 45678912. Agencia Shalom Cayma";
+    await handleWhatsAppWebhookPost({
+      ...signedPost(dataPayload),
+      env: configuredEnv,
+      store,
+      sendText,
+    });
+
+    const imagePayload = {
+      object: "whatsapp_business_account",
+      entry: [
+        {
+          id: "WABA_FIXTURE",
+          changes: [
+            {
+              field: "messages",
+              value: {
+                messaging_product: "whatsapp",
+                metadata: {
+                  display_phone_number: "15551234567",
+                  phone_number_id: FIXTURE_PHONE_NUMBER_ID,
+                },
+                contacts: [
+                  {
+                    profile: { name: "María Lentes" },
+                    wa_id: "51987654321",
+                  },
+                ],
+                messages: [
+                  {
+                    from: "51987654321",
+                    id: "wamid.FIXTURE_IMAGE_1",
+                    timestamp: "1700000200",
+                    type: "image",
+                    image: {
+                      id: "media-proof-1",
+                      mime_type: "image/jpeg",
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    };
+
+    await handleWhatsAppWebhookPost({
+      ...signedPost(imagePayload),
+      env: configuredEnv,
+      store,
+      sendText,
+      downloadMedia,
+    });
+
+    expect(downloadMedia).toHaveBeenCalledWith({ mediaId: "media-proof-1" });
+    const inboundImage = store.messages.find(
+      (row) => row.providerMessageId === "wamid.FIXTURE_IMAGE_1",
+    );
+    expect(inboundImage?.mediaPath).toMatch(
+      /^org-a\/biz-a\/whatsapp\/conv-1\/wamid.FIXTURE_IMAGE_1\.jpg$/,
+    );
+    expect(store.storedMedia.get(inboundImage!.mediaPath!)?.bytes).toEqual(
+      new Uint8Array([0xff, 0xd8, 0xff]),
+    );
+    expect(store.leads[0]?.paymentProofPath).toBe(inboundImage?.mediaPath);
+    expect(store.leads[0]?.paymentStatus).toBe("pendiente_adelanto");
+    expect(store.leads[0]?.paymentStatus).not.toBe("adelanto_ok");
+    expect(store.shalomJobs).toHaveLength(0);
+    const reply = sendText.mock.calls.at(-1)?.[0];
+    expect(reply?.body).toMatch(/Lo reviso/i);
+    expect(reply?.body).not.toMatch(/adelanto ok|pago confirmado/i);
   });
 });

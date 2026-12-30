@@ -34,6 +34,7 @@ export async function POST(request: Request) {
       store: createSupabaseWhatsAppStore(),
       sendText: senders.sendText,
       sendMedia: senders.sendMedia,
+      downloadMedia: senders.downloadMedia,
     });
     return new Response(result.body, {
       status: result.status,

@@ -53,6 +53,26 @@ export function formatPaymentStatus(
   return value;
 }
 
+/** Si llegó el pantallazo, el CRM sigue en revisión: no marca Adelanto OK. */
+export function formatLeadPaymentReview(
+  status: string | null | undefined,
+  hasProof: boolean,
+): string {
+  if (hasProof && (status === "pendiente_adelanto" || !status)) {
+    return "Pantallazo en revisión";
+  }
+  return formatPaymentStatus(status);
+}
+
+export function leadProofPresent(lead: {
+  payment_proof_path?: string | null;
+  payment_proof_url?: string | null;
+}): boolean {
+  return Boolean(
+    lead.payment_proof_path?.trim() || lead.payment_proof_url?.trim(),
+  );
+}
+
 /**
  * Saldo pendiente = total − adelanto (null si no hay total).
  */

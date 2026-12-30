@@ -92,6 +92,7 @@ Orden local / remoto (SQL Editor o CLI; el agente no aplica remoto sin OK de Dan
 7. `20261226050000_whatsapp_cloud_api.sql` — conversaciones, mensajes y flujo activo para Cloud API
 8. `20261230010000_business_payment_accounts.sql` — datos de Yape, BCP y Banco de la Nación
 9. `20261230020000_message_flow_step_media.sql` — varios archivos por paso de flujo
+10. `20261230030000_whatsapp_sale_capture.sql` — ciudad y agencia en el contacto, pantallazo descargado y bucket privado `whatsapp-inbound-media`
 
 Tras aplicar (2), en SQL Editor: `select proname from pg_proc where proname = 'bootstrap_new_tenant';` debe devolver una fila.
 Tras (4): `select proname from pg_proc where proname in ('claim_shalom_browser_jobs','complete_shalom_browser_job');` → 2 filas.
@@ -99,7 +100,8 @@ Tras (6): `select tablename from pg_tables where tablename in ('message_flows','
 Tras (7): `select tablename from pg_tables where tablename in ('whatsapp_connections','whatsapp_conversations','whatsapp_messages');` → 3 filas.
 Tras (8): `select tablename from pg_tables where tablename = 'business_payment_accounts';` → 1 fila. Luego, en el CRM, abre **Datos de pago** y guarda Yape, BCP y Banco de la Nación. El código no trae esos números.
 Tras (9): `select tablename from pg_tables where tablename = 'message_flow_step_media';` → 1 fila. Sin esta tabla, cada paso sigue guardando un solo archivo.
-En el proyecto `zmjszyfxitcdoxdmvtwh` la RPC bootstrap ya está aplicada. **(6), (7) y (9) hay que aplicarlas** para Flujos, WhatsApp y varios archivos por paso (el agente no aplica remoto sin autorización).
+Tras (10): `select column_name from information_schema.columns where table_name = 'contacts' and column_name in ('city','shalom_agency');` → 2 filas; bucket `whatsapp-inbound-media` en Storage.
+En el proyecto `zmjszyfxitcdoxdmvtwh` la RPC bootstrap ya está aplicada. **(6), (7), (9) y (10) hay que aplicarlas** para Flujos, WhatsApp, varios archivos por paso y la captura de la venta (el agente no aplica remoto sin autorización).
 
 ## WhatsApp Cloud API
 
@@ -111,6 +113,8 @@ La respuesta automática **lee el mensaje del cliente y el historial**. No recor
 
 Cuando ya tiene nombre, DNI, celular y agencia, manda un resumen con esos datos y la fecha, y pregunta si el adelanto de S/ 20 va por Yape, BCP o Banco de la Nación. No pide el pantallazo hasta que el cliente elige el medio. Si ese medio está guardado en **Datos de pago**, envía esos datos. Si no está guardado, lo dice en el chat interno de WhatsApp y no inventa números.
 
+Cuando el chat ya tiene nombre, DNI, celular, ciudad y agencia, el CRM guarda esos datos en el contacto y registra o actualiza la venta. El estado de pago queda en pendiente. Si llega el pantallazo, descarga la imagen, la muestra en el chat y en la venta, y sigue diciendo que lo revisa. No marca el adelanto como aprobado ni encola Shalom.
+
 Si marcas un flujo como activo, sus textos se usan como oferta y precio. Las fotos y videos de ese flujo (o del flujo más reciente si no hay activo) se envían cuando el cliente pide pruebas o cuando no contesta. En cada paso puedes subir varias imágenes o videos a la vez; WhatsApp los manda en el orden en que se subieron. Sube JPG/PNG y MP4; WhatsApp no envía WEBP, GIF ni MOV.
 
 ### Cómo probar la respuesta en local
@@ -118,9 +122,11 @@ Si marcas un flujo como activo, sus textos se usan como oferta y precio. Las fot
 1. Deja `npm run dev` en marcha, con las variables de WhatsApp y Supabase en `.env.local`.
 2. En Meta el webhook debe apuntar a una URL HTTPS pública (túnel) hacia `/api/webhooks/whatsapp`.
 3. Desde el teléfono, escribe por ejemplo: `Hola, quiero lentes`, `¿Cuánto cuestan?`, `Arequipa`, `el envío es gratis?`, `cuánto tarda en llegar`, `qué clips trae`, `tienen modelos para niños` o `qué información necesito para el envío`.
-4. Para el cierre: manda nombre, DNI, celular y agencia. Debe llegar el resumen y la pregunta del medio. Luego escribe `Yape`, `BCP` o `Banco de la Nación`.
-5. La respuesta debe hablar de eso, no repetir un paso fijo ni «Un asesor continuará la conversación».
-6. Mira el hilo en `/whatsapp`. Si faltan datos de pago, ahí aparece la nota de chat interno.
+4. Para el cierre: manda ciudad, nombre, DNI, celular y agencia. Debe llegar el resumen y la pregunta del medio. Luego escribe `Yape`, `BCP` o `Banco de la Nación`.
+5. Abre el contacto: deben verse ciudad, agencia y DNI. En **Oportunidades** debe aparecer la venta, con pago pendiente.
+6. Manda el pantallazo del adelanto. En `/whatsapp` y en la venta se ve la imagen, con el aviso de que está en revisión. El pago no pasa a Adelanto OK y no se encola Shalom.
+7. La respuesta debe hablar de eso, no repetir un paso fijo ni «Un asesor continuará la conversación».
+8. Mira el hilo en `/whatsapp`. Si faltan datos de pago, ahí aparece la nota de chat interno.
 
 Recordatorio: si el cliente no escribe durante 10 minutos, el CRM manda un aviso corto. Si pasan otros 10 minutos, reenvía la oferta y las fotos o el video que hayas subido. Con `npm run dev` el servidor revisa solo cada 30 segundos.
 

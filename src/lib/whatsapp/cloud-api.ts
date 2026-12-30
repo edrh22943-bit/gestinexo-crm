@@ -38,6 +38,13 @@ export function whatsappMediaUrl(
   return `https://graph.facebook.com/${graphVersion}/${encodeURIComponent(phoneNumberId)}/media`;
 }
 
+export function whatsappMediaLookupUrl(
+  mediaId: string,
+  graphVersion: string = WHATSAPP_GRAPH_API_VERSION,
+): string {
+  return `https://graph.facebook.com/${graphVersion}/${encodeURIComponent(mediaId)}`;
+}
+
 /** WhatsApp Cloud API acepta JPEG/PNG e MP4 para imagen y video. */
 export function whatsappSupportedMediaMime(
   kind: "image" | "video",
@@ -233,6 +240,106 @@ export type SendWhatsAppMediaInput = {
   fetchImpl?: typeof fetch;
   graphVersion?: string;
 };
+
+export type DownloadWhatsAppMediaInput = {
+  mediaId: string;
+  accessToken: string;
+  fetchImpl?: typeof fetch;
+  graphVersion?: string;
+};
+
+export type DownloadWhatsAppMediaResult =
+  | { ok: true; bytes: Uint8Array; mime: string }
+  | { ok: false; error: string; status?: number };
+
+/**
+ * Baja un archivo inbound de WhatsApp (p. ej. el pantallazo del adelanto).
+ * `fetchImpl` es inyectable para que los tests no llamen a Meta.
+ */
+export async function downloadWhatsAppMedia(
+  input: DownloadWhatsAppMediaInput,
+): Promise<DownloadWhatsAppMediaResult> {
+  const mediaId = input.mediaId.trim();
+  if (!mediaId) {
+    return { ok: false, error: "Falta el id del archivo de WhatsApp" };
+  }
+
+  const fetchImpl = input.fetchImpl ?? fetch;
+  const lookupUrl = whatsappMediaLookupUrl(
+    mediaId,
+    input.graphVersion ?? WHATSAPP_GRAPH_API_VERSION,
+  );
+
+  let lookupResponse: Response;
+  try {
+    lookupResponse = await fetchImpl(lookupUrl, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${input.accessToken}` },
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Error de red";
+    return { ok: false, error: message };
+  }
+
+  const lookupPayload = await readGraphJson(lookupResponse);
+  if (!lookupResponse.ok) {
+    return {
+      ok: false,
+      status: lookupResponse.status,
+      error: graphErrorMessage(lookupPayload, lookupResponse.status),
+    };
+  }
+
+  const mediaUrl =
+    lookupPayload &&
+    typeof lookupPayload === "object" &&
+    "url" in lookupPayload &&
+    typeof (lookupPayload as { url: unknown }).url === "string"
+      ? (lookupPayload as { url: string }).url
+      : null;
+  const mimeFromLookup =
+    lookupPayload &&
+    typeof lookupPayload === "object" &&
+    "mime_type" in lookupPayload &&
+    typeof (lookupPayload as { mime_type: unknown }).mime_type === "string"
+      ? (lookupPayload as { mime_type: string }).mime_type
+      : null;
+
+  if (!mediaUrl) {
+    return { ok: false, error: "Cloud API no devolvió la URL del archivo" };
+  }
+
+  let fileResponse: Response;
+  try {
+    fileResponse = await fetchImpl(mediaUrl, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${input.accessToken}` },
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Error de red";
+    return { ok: false, error: message };
+  }
+
+  if (!fileResponse.ok) {
+    return {
+      ok: false,
+      status: fileResponse.status,
+      error: `Cloud API HTTP ${fileResponse.status}`,
+    };
+  }
+
+  const bytes = new Uint8Array(await fileResponse.arrayBuffer());
+  if (bytes.byteLength === 0) {
+    return { ok: false, error: "El archivo de WhatsApp está vacío" };
+  }
+
+  const mimeHeader = fileResponse.headers.get("content-type");
+  return {
+    ok: true,
+    bytes,
+    mime: mimeFromLookup || mimeHeader || "image/jpeg",
+  };
+}
 
 /**
  * Sube el archivo a Meta y lo envía como imagen o video.

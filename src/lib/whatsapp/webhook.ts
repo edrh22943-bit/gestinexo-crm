@@ -2,7 +2,15 @@ import type { WhatsAppMessageStatus } from "@/types/database";
 import { canSendWhatsAppText, type WhatsAppEnv } from "./env";
 import { parseWhatsAppWebhookPayload } from "./payload";
 import { whatsappWaIdToE164 } from "./phone";
-import { decideSalesReply } from "./sales-reply";
+import {
+  buildInboundMediaPath,
+  MAX_INBOUND_IMAGE_BYTES,
+  normalizeInboundImageMime,
+} from "./inbound-media";
+import {
+  collectSaleCaptureFacts,
+  decideSalesReply,
+} from "./sales-reply";
 import { verifyHubSignature256 } from "./signature";
 import type { TrustMediaFile, WhatsAppWebhookStore } from "./store";
 import {
@@ -27,6 +35,13 @@ export type SendMediaFn = (input: {
   caption?: string;
 }) => Promise<
   | { ok: true; providerMessageId: string | null }
+  | { ok: false; error: string }
+>;
+
+export type DownloadMediaFn = (input: {
+  mediaId: string;
+}) => Promise<
+  | { ok: true; bytes: Uint8Array; mime: string }
   | { ok: false; error: string }
 >;
 
@@ -108,6 +123,7 @@ export async function handleWhatsAppWebhookPost(input: {
   store: WhatsAppWebhookStore;
   sendText: SendTextFn;
   sendMedia?: SendMediaFn;
+  downloadMedia?: DownloadMediaFn;
 }): Promise<{ status: number; body: string }> {
   const signatureOk = verifyHubSignature256({
     rawBody: input.rawBody,
@@ -178,11 +194,29 @@ export async function handleWhatsAppWebhookPost(input: {
       bodyText: message.bodyText,
     });
     if (!inbound.inserted) continue;
+
+    let savedMediaPath: string | null = null;
+    try {
+      savedMediaPath = await persistInboundImage({
+        store: input.store,
+        downloadMedia: input.downloadMedia,
+        tenant,
+        conversationId: inbound.conversation.id,
+        messageId: inbound.messageId,
+        providerMessageId: message.providerMessageId,
+        messageType: message.messageType,
+        mediaId: message.mediaId,
+        mediaMime: message.mediaMime,
+      });
+    } catch {
+      savedMediaPath = null;
+    }
+
     const sales = await input.store.loadSalesContext({
       tenant,
       contactId: inbound.conversation.contactId,
     });
-    const decision = decideSalesReply({
+    const replyInput = {
       inboundText: message.bodyText,
       inboundType: message.messageType,
       history,
@@ -191,10 +225,52 @@ export async function handleWhatsAppWebhookPost(input: {
         documentNumber: sales.contact.documentNumber,
         phoneE164:
           sales.contact.phoneE164 ?? inbound.conversation.customerPhoneE164,
+        city: sales.contact.city,
+        shalomAgency: sales.contact.shalomAgency,
       },
       lead: sales.lead,
       flow: sales.flow,
       paymentAccounts: sales.paymentAccounts,
+    };
+    const captureFacts = collectSaleCaptureFacts(replyInput);
+    try {
+      if (captureFacts && inbound.conversation.contactId) {
+        await input.store.saveSaleCapture({
+          tenant,
+          contactId: inbound.conversation.contactId,
+          facts: captureFacts,
+        });
+      }
+      if (savedMediaPath || captureFacts) {
+        await input.store.attachPaymentProof({
+          tenant,
+          contactId: inbound.conversation.contactId,
+          conversationId: inbound.conversation.id,
+          mediaPath: savedMediaPath,
+        });
+      }
+    } catch {
+      // El chat sigue respondiendo aunque falte la migración de captura.
+    }
+
+    const refreshed = captureFacts
+      ? await input.store.loadSalesContext({
+          tenant,
+          contactId: inbound.conversation.contactId,
+        })
+      : sales;
+    const decision = decideSalesReply({
+      ...replyInput,
+      contact: {
+        name: refreshed.contact.name ?? inbound.conversation.customerName,
+        documentNumber: refreshed.contact.documentNumber,
+        phoneE164:
+          refreshed.contact.phoneE164 ??
+          inbound.conversation.customerPhoneE164,
+        city: refreshed.contact.city,
+        shalomAgency: refreshed.contact.shalomAgency,
+      },
+      lead: refreshed.lead,
     });
 
     let outboundStatus: WhatsAppMessageStatus = "failed";
@@ -272,4 +348,42 @@ export async function handleWhatsAppWebhookPost(input: {
   }
 
   return { status: 200, body: "EVENT_RECEIVED" };
+}
+
+async function persistInboundImage(input: {
+  store: WhatsAppWebhookStore;
+  downloadMedia?: DownloadMediaFn;
+  tenant: { organizationId: string; businessId: string };
+  conversationId: string;
+  messageId: string;
+  providerMessageId: string;
+  messageType: string;
+  mediaId: string | null;
+  mediaMime: string | null;
+}): Promise<string | null> {
+  if (input.messageType !== "image" || !input.mediaId || !input.downloadMedia) {
+    return null;
+  }
+  const downloaded = await input.downloadMedia({ mediaId: input.mediaId });
+  if (!downloaded.ok) return null;
+  if (downloaded.bytes.byteLength > MAX_INBOUND_IMAGE_BYTES) return null;
+  const mime =
+    normalizeInboundImageMime(downloaded.mime) ??
+    normalizeInboundImageMime(input.mediaMime);
+  if (!mime) return null;
+  const mediaPath = buildInboundMediaPath({
+    organizationId: input.tenant.organizationId,
+    businessId: input.tenant.businessId,
+    conversationId: input.conversationId,
+    providerMessageId: input.providerMessageId,
+    mime,
+  });
+  await input.store.saveInboundMessageMedia({
+    tenant: input.tenant,
+    messageId: input.messageId,
+    mediaPath,
+    mediaMime: mime,
+    bytes: downloaded.bytes,
+  });
+  return mediaPath;
 }

@@ -7,6 +7,16 @@ import { isMissingFlowsSchemaError } from "@/lib/flows/schema";
 import { orderTrustMediaForSend } from "@/lib/flows/trust-media-order";
 import { coerceLeadAmount } from "@/lib/leads/amount";
 import { isMissingWhatsAppSchemaError } from "./schema";
+import { WHATSAPP_INBOUND_MEDIA_BUCKET } from "./inbound-media";
+import {
+  DEFAULT_SALE_DEPOSIT_SOLES,
+  SALE_CAPTURE_STAGE_NAME,
+  documentFromSaleFacts,
+  phoneFromSaleFacts,
+  saleTitleFromFacts,
+  tidySaleText,
+} from "./sale-capture";
+import type { SaleCaptureFacts } from "./sales-reply";
 import {
   isPaymentMethodId,
   type PaymentAccountDetails,
@@ -229,23 +239,30 @@ export function createSupabaseWhatsAppStore(
     },
 
     async insertInboundMessage(input): Promise<InsertInboundResult> {
-      const { error } = await db().from("whatsapp_messages").insert({
-        organization_id: input.tenant.organizationId,
-        business_id: input.tenant.businessId,
-        conversation_id: input.conversation.id,
-        contact_id: input.conversation.contactId,
-        direction: "inbound",
-        provider_message_id: input.providerMessageId,
-        message_type: input.messageType,
-        body_text: input.bodyText,
-        status: "received",
-      });
+      const { data, error } = await db()
+        .from("whatsapp_messages")
+        .insert({
+          organization_id: input.tenant.organizationId,
+          business_id: input.tenant.businessId,
+          conversation_id: input.conversation.id,
+          contact_id: input.conversation.contactId,
+          direction: "inbound",
+          provider_message_id: input.providerMessageId,
+          message_type: input.messageType,
+          body_text: input.bodyText,
+          status: "received",
+        })
+        .select("id")
+        .maybeSingle();
 
       if (error) {
         if (error.code === "23505") {
           return { inserted: false, reason: "duplicate" };
         }
         throw error;
+      }
+      if (!data?.id) {
+        throw new Error("inbound insert failed");
       }
 
       const preview = input.bodyText?.slice(0, 180) ?? null;
@@ -260,7 +277,11 @@ export function createSupabaseWhatsAppStore(
         .eq("organization_id", input.tenant.organizationId)
         .eq("business_id", input.tenant.businessId);
 
-      return { inserted: true, conversation: input.conversation };
+      return {
+        inserted: true,
+        conversation: input.conversation,
+        messageId: data.id,
+      };
     },
 
     async loadActiveFlow(tenant) {
@@ -280,20 +301,39 @@ export function createSupabaseWhatsAppStore(
         name: null as string | null,
         documentNumber: null as string | null,
         phoneE164: null as string | null,
+        city: null as string | null,
+        shalomAgency: null as string | null,
       };
       if (input.contactId) {
-        const { data } = await db()
+        const withCapture = await db()
           .from("contacts")
-          .select("name, document_number, phone_e164")
+          .select("name, document_number, phone_e164, city, shalom_agency")
           .eq("id", input.contactId)
           .eq("organization_id", input.tenant.organizationId)
           .eq("business_id", input.tenant.businessId)
           .maybeSingle();
+        const data =
+          withCapture.error && isMissingWhatsAppSchemaError(withCapture.error)
+            ? (
+                await db()
+                  .from("contacts")
+                  .select("name, document_number, phone_e164")
+                  .eq("id", input.contactId)
+                  .eq("organization_id", input.tenant.organizationId)
+                  .eq("business_id", input.tenant.businessId)
+                  .maybeSingle()
+              ).data
+            : withCapture.data;
         if (data) {
           contact = {
             name: data.name,
             documentNumber: data.document_number,
             phoneE164: data.phone_e164,
+            city: "city" in data ? (data.city as string | null) : null,
+            shalomAgency:
+              "shalom_agency" in data
+                ? (data.shalom_agency as string | null)
+                : null,
           };
         }
       }
@@ -473,7 +513,232 @@ export function createSupabaseWhatsAppStore(
         .update({ status: input.status })
         .eq("provider_message_id", input.providerMessageId);
     },
+
+    async saveSaleCapture(input: {
+      tenant: WhatsAppTenant;
+      contactId: string;
+      facts: SaleCaptureFacts;
+    }) {
+      const documentNumber = documentFromSaleFacts(input.facts.dni);
+      const phone = phoneFromSaleFacts(input.facts.phone);
+      const city = tidySaleText(input.facts.city);
+      const agency = tidySaleText(input.facts.agency);
+      const now = new Date().toISOString();
+
+      const contactPatch: {
+        name: string;
+        document_number: string | null;
+        city: string | null;
+        shalom_agency: string | null;
+        updated_at: string;
+        phone_e164?: string;
+      } = {
+        name: input.facts.name,
+        document_number: documentNumber,
+        city,
+        shalom_agency: agency,
+        updated_at: now,
+      };
+      if (phone) contactPatch.phone_e164 = phone;
+
+      const { error: contactError } = await db()
+        .from("contacts")
+        .update(contactPatch)
+        .eq("id", input.contactId)
+        .eq("organization_id", input.tenant.organizationId)
+        .eq("business_id", input.tenant.businessId);
+
+      if (contactError) {
+        if (isMissingWhatsAppSchemaError(contactError)) {
+          return { leadId: null };
+        }
+        throw contactError;
+      }
+
+      const { data: existingLead } = await db()
+        .from("leads")
+        .select("id, deposit_amount, payment_status")
+        .eq("contact_id", input.contactId)
+        .eq("organization_id", input.tenant.organizationId)
+        .eq("business_id", input.tenant.businessId)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (existingLead) {
+        const patch: {
+          title: string;
+          updated_at: string;
+          deposit_amount?: number;
+        } = {
+          title: saleTitleFromFacts(input.facts),
+          updated_at: now,
+        };
+        if (existingLead.deposit_amount == null) {
+          patch.deposit_amount = DEFAULT_SALE_DEPOSIT_SOLES;
+        }
+        await db()
+          .from("leads")
+          .update(patch)
+          .eq("id", existingLead.id)
+          .eq("organization_id", input.tenant.organizationId)
+          .eq("business_id", input.tenant.businessId);
+        return { leadId: existingLead.id };
+      }
+
+      const placement = await loadSalePlacement(db(), input.tenant);
+      if (!placement) return { leadId: null };
+
+      const { data: created, error: leadError } = await db()
+        .from("leads")
+        .insert({
+          organization_id: input.tenant.organizationId,
+          business_id: input.tenant.businessId,
+          contact_id: input.contactId,
+          pipeline_id: placement.pipelineId,
+          stage_id: placement.stageId,
+          title: saleTitleFromFacts(input.facts),
+          deposit_amount: DEFAULT_SALE_DEPOSIT_SOLES,
+          payment_status: "pendiente_adelanto",
+        })
+        .select("id")
+        .maybeSingle();
+
+      if (leadError || !created) {
+        return { leadId: null };
+      }
+      return { leadId: created.id };
+    },
+
+    async saveInboundMessageMedia(input: {
+      tenant: WhatsAppTenant;
+      messageId: string;
+      mediaPath: string;
+      mediaMime: string;
+      bytes: Uint8Array;
+    }) {
+      const { error: uploadError } = await db()
+        .storage.from(WHATSAPP_INBOUND_MEDIA_BUCKET)
+        .upload(input.mediaPath, input.bytes, {
+          contentType: input.mediaMime,
+          upsert: true,
+        });
+      if (uploadError) return;
+
+      const { error } = await db()
+        .from("whatsapp_messages")
+        .update({
+          media_path: input.mediaPath,
+          media_mime: input.mediaMime,
+        })
+        .eq("id", input.messageId)
+        .eq("organization_id", input.tenant.organizationId)
+        .eq("business_id", input.tenant.businessId);
+      if (error && !isMissingWhatsAppSchemaError(error)) {
+        throw error;
+      }
+    },
+
+    async attachPaymentProof(input: {
+      tenant: WhatsAppTenant;
+      contactId: string | null;
+      conversationId: string;
+      mediaPath: string | null;
+    }) {
+      let contactId = input.contactId;
+      if (!contactId) {
+        const { data: conversation } = await db()
+          .from("whatsapp_conversations")
+          .select("contact_id")
+          .eq("id", input.conversationId)
+          .eq("organization_id", input.tenant.organizationId)
+          .eq("business_id", input.tenant.businessId)
+          .maybeSingle();
+        contactId = conversation?.contact_id ?? null;
+      }
+      if (!contactId) return;
+
+      let mediaPath = input.mediaPath;
+      if (!mediaPath) {
+        const { data: latestImage } = await db()
+          .from("whatsapp_messages")
+          .select("media_path")
+          .eq("conversation_id", input.conversationId)
+          .eq("organization_id", input.tenant.organizationId)
+          .eq("business_id", input.tenant.businessId)
+          .eq("direction", "inbound")
+          .not("media_path", "is", null)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        mediaPath = latestImage?.media_path ?? null;
+      }
+      if (!mediaPath) return;
+
+      const { data: lead } = await db()
+        .from("leads")
+        .select("id, payment_status")
+        .eq("contact_id", contactId)
+        .eq("organization_id", input.tenant.organizationId)
+        .eq("business_id", input.tenant.businessId)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (!lead) return;
+
+      const { error } = await db()
+        .from("leads")
+        .update({
+          payment_proof_path: mediaPath,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", lead.id)
+        .eq("organization_id", input.tenant.organizationId)
+        .eq("business_id", input.tenant.businessId);
+      if (error && !isMissingWhatsAppSchemaError(error)) {
+        throw error;
+      }
+    },
   };
+}
+
+async function loadSalePlacement(
+  client: AdminClient,
+  tenant: WhatsAppTenant,
+): Promise<{ pipelineId: string; stageId: string } | null> {
+  const { data: pipeline } = await client
+    .from("pipelines")
+    .select("id")
+    .eq("organization_id", tenant.organizationId)
+    .eq("business_id", tenant.businessId)
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (!pipeline) return null;
+
+  const { data: preferred } = await client
+    .from("pipeline_stages")
+    .select("id")
+    .eq("organization_id", tenant.organizationId)
+    .eq("business_id", tenant.businessId)
+    .eq("pipeline_id", pipeline.id)
+    .eq("name", SALE_CAPTURE_STAGE_NAME)
+    .maybeSingle();
+  if (preferred) {
+    return { pipelineId: pipeline.id, stageId: preferred.id };
+  }
+
+  const { data: firstStage } = await client
+    .from("pipeline_stages")
+    .select("id")
+    .eq("organization_id", tenant.organizationId)
+    .eq("business_id", tenant.businessId)
+    .eq("pipeline_id", pipeline.id)
+    .order("position", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (!firstStage) return null;
+  return { pipelineId: pipeline.id, stageId: firstStage.id };
 }
 
 type FlowStepRow = {

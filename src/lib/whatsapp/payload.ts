@@ -7,6 +7,8 @@ export type InboundWhatsAppMessage = {
   messageType: string;
   bodyText: string | null;
   timestamp: string | null;
+  mediaId: string | null;
+  mediaMime: string | null;
 };
 
 export type WhatsAppStatusUpdate = {
@@ -29,6 +31,21 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 
 function asString(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value : null;
+}
+
+function extractMedia(message: Record<string, unknown>): {
+  mediaId: string | null;
+  mediaMime: string | null;
+} {
+  const type = asString(message.type) ?? "unknown";
+  if (type !== "image") {
+    return { mediaId: null, mediaMime: null };
+  }
+  const image = asRecord(message.image);
+  return {
+    mediaId: asString(image?.id),
+    mediaMime: asString(image?.mime_type),
+  };
 }
 
 function extractBodyText(message: Record<string, unknown>): string | null {
@@ -114,6 +131,7 @@ export function parseWhatsAppWebhookPayload(
         const providerMessageId = asString(message.id);
         const fromWaId = asString(message.from);
         if (!providerMessageId || !fromWaId) continue;
+        const media = extractMedia(message);
         messages.push({
           phoneNumberId,
           displayPhoneNumber,
@@ -123,6 +141,8 @@ export function parseWhatsAppWebhookPayload(
           messageType: asString(message.type) ?? "unknown",
           bodyText: extractBodyText(message),
           timestamp: asString(message.timestamp),
+          mediaId: media.mediaId,
+          mediaMime: media.mediaMime,
         });
       }
 

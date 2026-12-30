@@ -366,6 +366,10 @@ describe("SQL migration RLS coverage", () => {
     migrationsDir,
     "20261230020000_message_flow_step_media.sql",
   );
+  const saleCapturePath = path.join(
+    migrationsDir,
+    "20261230030000_whatsapp_sale_capture.sql",
+  );
   const sql = readFileSync(phase1Path, "utf8");
   const bootstrapSql = readFileSync(bootstrapPath, "utf8");
   const yapeSql = readFileSync(yapePath, "utf8");
@@ -375,6 +379,7 @@ describe("SQL migration RLS coverage", () => {
   const whatsappSql = readFileSync(whatsappPath, "utf8");
   const paymentAccountsSql = readFileSync(paymentAccountsPath, "utf8");
   const stepMediaSql = readFileSync(stepMediaPath, "utf8");
+  const saleCaptureSql = readFileSync(saleCapturePath, "utf8");
 
   const businessTables = [
     "contacts",
@@ -647,5 +652,22 @@ describe("SQL migration RLS coverage", () => {
       /insert into public\.message_flow_step_media/i,
     );
     expect(stepMediaSql).toMatch(/from public\.message_flow_steps s/i);
+  });
+
+  it("sale capture migration adds shipping fields and private inbound media", () => {
+    expect(saleCaptureSql).toMatch(/add column if not exists city text/i);
+    expect(saleCaptureSql).toMatch(
+      /add column if not exists shalom_agency text/i,
+    );
+    expect(saleCaptureSql).toMatch(/add column if not exists media_path text/i);
+    expect(saleCaptureSql).toMatch(
+      /add column if not exists payment_proof_path text/i,
+    );
+    expect(saleCaptureSql).toMatch(/whatsapp-inbound-media/);
+    expect(saleCaptureSql).toMatch(/whatsapp_inbound_media_tenant_ok/i);
+    expect(saleCaptureSql).toMatch(/is_business_member/i);
+    expect(saleCaptureSql).toMatch(/whatsapp_inbound_media_select_member/i);
+    expect(saleCaptureSql).not.toMatch(/adelanto_ok/);
+    expect(saleCaptureSql).not.toMatch(/shalom_browser_jobs/);
   });
 });

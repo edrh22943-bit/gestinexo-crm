@@ -10,7 +10,8 @@ import {
 import { coerceLeadAmount, formatLeadAmount } from "@/lib/leads/amount";
 import {
   computeBalanceDue,
-  formatPaymentStatus,
+  formatLeadPaymentReview,
+  leadProofPresent,
 } from "@/lib/leads/payment";
 import type { LeadFormOption } from "./lead-create-form";
 import { LeadPaymentFields } from "./lead-payment-fields";
@@ -66,7 +67,10 @@ export function LeadRow({
           </div>
         </td>
         <td className="px-4 py-3 text-sm text-gx-muted">
-          {formatPaymentStatus(lead.payment_status)}
+          {formatLeadPaymentReview(
+            lead.payment_status,
+            leadProofPresent(lead),
+          )}
         </td>
         <td className="px-4 py-3 text-right">
           <div className="flex flex-col items-end gap-1">

@@ -6,6 +6,7 @@ import { coerceLeadAmount } from "@/lib/leads/amount";
 import { isPaymentStatus } from "@/lib/leads/payment";
 import { loadSaleFlowOptions } from "@/lib/flows/list";
 import { isShalomJobStatus } from "@/lib/shalom/payload";
+import { signInboundMediaUrl } from "@/lib/whatsapp/inbound-media-storage";
 import { createClient } from "@/lib/supabase/server";
 import { toTenantFilter } from "@/lib/tenant/scope";
 import type { ShalomBrowserJobRow, ShalomJobType } from "@/types/database";
@@ -71,7 +72,7 @@ export default async function LeadDetailPage({
         .maybeSingle(),
       supabase
         .from("contacts")
-        .select("id, name, document_number")
+        .select("id, name, document_number, city, shalom_agency")
         .eq("organization_id", filter.organization_id)
         .eq("business_id", filter.business_id)
         .order("name", { ascending: true }),
@@ -120,7 +121,23 @@ export default async function LeadDetailPage({
   const stages = (stagesResult.data ?? [])
     .filter((s) => s.pipeline_id === lead.pipeline_id)
     .map((s) => ({ id: s.id, label: s.name }));
-  const contactRows = contactsResult.data ?? [];
+  type ContactListRow = {
+    id: string;
+    name: string;
+    document_number: string | null;
+    city?: string | null;
+    shalom_agency?: string | null;
+  };
+  let contactRows: ContactListRow[] = contactsResult.data ?? [];
+  if (contactsResult.error) {
+    const fallback = await supabase
+      .from("contacts")
+      .select("id, name, document_number")
+      .eq("organization_id", filter.organization_id)
+      .eq("business_id", filter.business_id)
+      .order("name", { ascending: true });
+    contactRows = fallback.data ?? [];
+  }
   const contacts = contactRows.map((c) => ({
     id: c.id,
     label: c.name,
@@ -128,6 +145,22 @@ export default async function LeadDetailPage({
   const linkedContact = contactRows.find((c) => c.id === lead.contact_id);
   const contactName = linkedContact?.name ?? lead.contact_id;
   const contactDocumentNumber = linkedContact?.document_number ?? null;
+  const contactCity =
+    linkedContact && "city" in linkedContact
+      ? ((linkedContact.city as string | null) ?? null)
+      : null;
+  const contactAgency =
+    linkedContact && "shalom_agency" in linkedContact
+      ? ((linkedContact.shalom_agency as string | null) ?? null)
+      : null;
+  const proofImageUrl = await signInboundMediaUrl(
+    supabase,
+    "payment_proof_path" in lead
+      ? ((lead.payment_proof_path as string | null) ?? null)
+      : null,
+    filter.organization_id,
+    filter.business_id,
+  );
   const stageName =
     stages.find((s) => s.id === lead.stage_id)?.label ?? lead.stage_id;
 
@@ -141,6 +174,9 @@ export default async function LeadDetailPage({
       lead={lead}
       contactName={contactName}
       contactDocumentNumber={contactDocumentNumber}
+      contactCity={contactCity}
+      contactAgency={contactAgency}
+      proofImageUrl={proofImageUrl}
       stageName={stageName}
       contacts={contacts}
       stages={stages}
