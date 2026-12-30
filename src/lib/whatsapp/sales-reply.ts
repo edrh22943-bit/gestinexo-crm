@@ -443,9 +443,8 @@ export function decideSalesReply(input: SalesReplyInput): SalesReplyDecision {
   if (
     matches(text, /hola|buenas|buenos dias|buenas tardes|buenas noches|info|informacion|quiero|lentes|catalogo|modelo/)
   ) {
-    const hello = facts.name ? `Hola ${facts.name}.` : "Hola.";
     return {
-      body: `${hello} Vendemos lentes y los enviamos por Shalom a todo el Perú. ${FREE_SHIPPING_LINE} ${priceLine(input)} ¿A qué ciudad te los mando?`,
+      body: `Hola. Vendemos lentes y los enviamos por Shalom a todo el Perú. ${FREE_SHIPPING_LINE} ${priceLine(input)} ¿A qué ciudad te los mando?`,
       sendTrustMedia: false,
     };
   }
