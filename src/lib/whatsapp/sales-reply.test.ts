@@ -110,7 +110,8 @@ describe("decideSalesReply", () => {
     });
     expect(decision.body).not.toMatch(/envío a Credialtoque/i);
     expect(decision.body).not.toMatch(/Seguimos con el envío a Credialtoque/);
-    expect(decision.body).toMatch(/A qué ciudad te lo enviamos/i);
+    expect(decision.body).toMatch(/Resumen de tu pedido/i);
+    expect(decision.body).toMatch(/Yape, BCP o Banco de la Nación/);
   });
 
   it("acepta Arequipa como ciudad cuando el mensaje la nombra", () => {
