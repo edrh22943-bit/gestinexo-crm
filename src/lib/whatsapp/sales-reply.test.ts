@@ -149,6 +149,8 @@ describe("decideSalesReply", () => {
       flow: flowKnowledgeFromTexts(["Cuando pagues, envía el pantallazo."]),
     });
     expect(decision.body).toMatch(/Recibí el pantallazo/i);
+    expect(decision.body).toMatch(/Lo reviso/i);
+    expect(decision.body).not.toMatch(/adelanto ok|aprobado|pago confirmado/i);
   });
 
   it("si el cliente dice que va a pagar, habla del adelanto y no pide pantallazo todavía", () => {
@@ -439,6 +441,24 @@ describe("ramas que antes fallaban", () => {
     expect(decision.body).toMatch(/S\/79|S\/ 79/);
     expect(decision.body).toMatch(/gratis/i);
   });
+
+  it("contesta el modelo del kit y no saluda con Hola", () => {
+    const decision = replyTo("modelo de los lentes?");
+    expect(decision.body).toMatch(/kit 6 en 1/i);
+    expect(decision.body).toMatch(/negro polarizado/i);
+    expect(decision.body).toMatch(/amarillo noche/i);
+    expect(decision.body).toMatch(/azul espejo/i);
+    expect(decision.body).toMatch(/plata espejo/i);
+    expect(decision.body).toMatch(/marr[oó]n/i);
+    expect(decision.body).not.toMatch(/^Hola\./);
+    expect(decision.body).not.toMatch(/dorad/i);
+  });
+
+  it("sigue saludando con Hola cuando el cliente solo saluda", () => {
+    const decision = replyTo("Hola");
+    expect(decision.body).toMatch(/^Hola\./);
+    expect(decision.body).not.toMatch(/kit 6 en 1/i);
+  });
 });
 
 const closeNow = new Date("2026-12-29T20:00:00.000Z");
@@ -488,7 +508,8 @@ describe("cierre del adelanto", () => {
     expect(decision.body).toMatch(/María Lentes/);
     expect(decision.body).toMatch(/45678912/);
     expect(decision.body).toMatch(/987654321/);
-    expect(decision.body).toMatch(/Cayma/);
+    expect(decision.body).toMatch(/Agencia Shalom: Cayma/);
+    expect(decision.body).not.toMatch(/Agencia Shalom: Shalom\.?$/m);
     expect(decision.body).toMatch(/29 de diciembre de 2026/);
     expect(decision.body).toMatch(/Yape, BCP o Banco de la Nación/);
     expect(decision.body).toMatch(/S\/ 20/);
@@ -576,6 +597,30 @@ describe("cierre del adelanto", () => {
     expect(decision.body).toMatch(/Banco de la Nación/);
     expect(decision.body).not.toMatch(/\d{8,}/);
     expect(decision.internalNote).toMatch(/Banco de la Nación/);
+  });
+
+  it("guarda la sede cuando el cliente escribe Agencia Shalom y el nombre en otra línea", () => {
+    const decision = closeReply(
+      "Mi DNI es 45678912.\nAgencia Shalom.\nCayma",
+    );
+    expect(decision.body).toMatch(/Resumen de tu pedido/i);
+    expect(decision.body).toMatch(/Agencia Shalom: Cayma/);
+    expect(decision.body).not.toMatch(/Agencia Shalom: Shalom\.?$/m);
+  });
+
+  it("guarda la sede si primero mandó Agencia Shalom. y después el nombre", () => {
+    const decision = closeReply("Cayma", {
+      history: [
+        {
+          direction: "inbound",
+          messageType: "text",
+          bodyText: "Mi DNI es 45678912. Agencia Shalom.",
+        },
+      ],
+    });
+    expect(decision.body).toMatch(/Resumen de tu pedido/i);
+    expect(decision.body).toMatch(/Agencia Shalom: Cayma/);
+    expect(decision.body).not.toMatch(/Agencia Shalom: Shalom\.?$/m);
   });
 
   it("si dice Yape antes de completar los datos, no manda números de pago", () => {

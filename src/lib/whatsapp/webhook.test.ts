@@ -208,6 +208,7 @@ describe("WhatsApp webhook POST", () => {
     const summary = sendText.mock.calls[0]?.[0]?.body as string;
     expect(summary).toMatch(/Resumen de tu pedido/i);
     expect(summary).toMatch(/45678912/);
+    expect(summary).toMatch(/Agencia Shalom: Cayma/);
     expect(summary).toMatch(/Yape, BCP o Banco de la Nación/);
     expect(summary).not.toMatch(/pantallazo/i);
 

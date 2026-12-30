@@ -197,11 +197,109 @@ function extractName(text: string): string | null {
   return name;
 }
 
+const AGENCY_NAME_STOP =
+  /^(shalom|agencia|es|la|el|de|mas cercana|cercana|para provincias|provincias)$/;
+
+function tidyAgencyName(raw: string): string | null {
+  let name = raw
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^[:.\-,\s]+/, "")
+    .replace(/[:.\-,\s]+$/, "");
+  name = name.replace(/^shalom\s+/i, "").trim();
+  name = name.replace(/^(es|la|el)\s+/i, "").trim();
+  if (!name) return null;
+  const normalized = normalizeSalesText(name);
+  if (normalized.length < 2) return null;
+  if (AGENCY_NAME_STOP.test(normalized)) return null;
+  if (/^(es |a todo|mas cercana|para provincia|gratis|todo el peru)/.test(normalized)) {
+    return null;
+  }
+  if (/\b(gratis|todo el peru|mas cercana)\b/.test(normalized)) return null;
+  return name;
+}
+
 function extractAgency(text: string): string | null {
-  const match = text.match(
-    /(?:agencia|shalom)\s+([A-Za-zÁÉÍÓÚáéíóúÑñ0-9 ./-]{2,40})/i,
-  );
-  return match?.[1]?.trim() ?? null;
+  const labeled = [
+    ...text.matchAll(
+      /agencia\s*[:.\-]?\s*(?:shalom\b\s*[:.\-,\s]*)?(?:(?:es|la|el)\s+)?([^\n?]{2,60})/gi,
+    ),
+  ];
+  for (let i = labeled.length - 1; i >= 0; i -= 1) {
+    const match = labeled[i];
+    const candidate = tidyAgencyName(match?.[1] ?? "");
+    if (candidate) return candidate;
+    const after = text.slice((match?.index ?? 0) + (match?.[0].length ?? 0));
+    const nextLine = after.match(/^\s*\n\s*([^\n?]{2,60})/);
+    const fromNext = nextLine?.[1] ? tidyAgencyName(nextLine[1]) : null;
+    if (fromNext) return fromNext;
+  }
+
+  const shalomNamed = [
+    ...text.matchAll(
+      /\bshalom\b\s*[:.\-,\s]+([A-Za-zÁÉÍÓÚáéíóúÑñ0-9][^\n?]{1,50})/gi,
+    ),
+  ];
+  for (let i = shalomNamed.length - 1; i >= 0; i -= 1) {
+    const candidate = tidyAgencyName(shalomNamed[i]?.[1] ?? "");
+    if (candidate) return candidate;
+  }
+  return null;
+}
+
+function isIncompleteAgencyAttempt(text: string): boolean {
+  if (!text.trim() || text.includes("?")) return false;
+  if (extractAgency(text)) return false;
+  return /\bagencia\b|\bshalom\b/i.test(text);
+}
+
+function looksLikeSedeOnly(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed || trimmed.includes("?") || trimmed.length > 40) return false;
+  if (extractDni(trimmed) || extractPhone(trimmed) || extractName(trimmed)) {
+    return false;
+  }
+  if (detectPaymentMethod(trimmed)) return false;
+  if (matchSalesFaq(normalizeSalesText(trimmed))) return false;
+  const normalized = normalizeSalesText(trimmed);
+  if (
+    /hola|buenas|yape|bcp|nacion|precio|modelo|lentes|ciudad|envio|dni|celular/.test(
+      normalized,
+    )
+  ) {
+    return false;
+  }
+  if (normalized.split(" ").length > 5) return false;
+  return Boolean(tidyAgencyName(trimmed));
+}
+
+function collectAgency(input: SalesReplyInput): string | null {
+  const texts = [
+    ...input.history
+      .filter((turn) => turn.direction === "inbound")
+      .map((turn) => turn.bodyText ?? ""),
+    input.inboundText ?? "",
+  ];
+  let agency: string | null = null;
+  let awaitingSede = false;
+  for (const text of texts) {
+    if (!text.trim()) continue;
+    const extracted = extractAgency(text);
+    if (extracted) {
+      agency = extracted;
+      awaitingSede = false;
+      continue;
+    }
+    if (isIncompleteAgencyAttempt(text)) {
+      awaitingSede = true;
+      continue;
+    }
+    if (awaitingSede && looksLikeSedeOnly(text)) {
+      agency = tidyAgencyName(text);
+      awaitingSede = false;
+    }
+  }
+  return agency;
 }
 
 function usableContactName(name: string | null): string | null {
@@ -233,7 +331,7 @@ function collectFacts(input: SalesReplyInput): SalesFacts {
     dni: input.contact.documentNumber || extractDni(blob),
     phone: input.contact.phoneE164 || extractPhone(blob),
     name: usableContactName(input.contact.name) || extractName(blob),
-    agency: extractAgency(blob),
+    agency: collectAgency(input),
     sentImage:
       input.inboundType === "image" ||
       historyHasImage ||
@@ -439,10 +537,16 @@ export function decideSalesReply(input: SalesReplyInput): SalesReplyDecision {
     };
   }
 
+  const providedSede =
+    looksLikeSedeOnly(text) &&
+    Boolean(facts.agency) &&
+    normalizeSalesText(facts.agency ?? "") ===
+      normalizeSalesText(tidyAgencyName(text) ?? "");
   const providedData =
     extractDni(text) ||
     extractName(text) ||
     extractAgency(text) ||
+    providedSede ||
     (extractPhone(text) && /\d{8,}/.test(text));
   if (providedData) {
     const missing = missingDataLine(facts);
