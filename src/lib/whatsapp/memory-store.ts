@@ -1,5 +1,6 @@
 import type { WhatsAppMessageStatus } from "@/types/database";
 import type { FlowStepForReply } from "./flow-reply";
+import type { PaymentAccountDetails } from "@/lib/payments/accounts";
 import { flowKnowledgeFromTexts } from "./sales-reply";
 import type {
   SalesContactContext,
@@ -44,6 +45,7 @@ export class MemoryWhatsAppStore implements WhatsAppWebhookStore {
     documentNumber: string | null;
   }> = [];
   leadByContact = new Map<string, SalesLeadContext>();
+  paymentAccounts: PaymentAccountDetails[] = [];
   trustMedia: TrustMediaFile[] = [];
   nowIso = () => new Date().toISOString();
 
@@ -162,6 +164,7 @@ export class MemoryWhatsAppStore implements WhatsAppWebhookStore {
     contact: SalesContactContext;
     lead: SalesLeadContext | null;
     flow: ReturnType<typeof flowKnowledgeFromTexts> | null;
+    paymentAccounts: PaymentAccountDetails[];
   }> {
     const contactRow = this.contacts.find((row) => row.id === input.contactId);
     const texts =
@@ -178,6 +181,7 @@ export class MemoryWhatsAppStore implements WhatsAppWebhookStore {
         ? (this.leadByContact.get(input.contactId) ?? null)
         : null,
       flow: texts.length > 0 ? flowKnowledgeFromTexts(texts) : null,
+      paymentAccounts: this.paymentAccounts,
     };
   }
 

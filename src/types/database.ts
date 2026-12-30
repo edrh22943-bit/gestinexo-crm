@@ -189,6 +189,18 @@ export type WhatsAppMessageStatus =
   | "read"
   | "failed";
 
+export type BusinessPaymentAccountRow = {
+  id: string;
+  organization_id: string;
+  business_id: string;
+  method: "yape" | "bcp" | "banco_nacion";
+  holder_name: string | null;
+  account_number: string | null;
+  cci: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 export type WhatsAppMessageRow = {
   id: string;
   organization_id: string;
@@ -385,6 +397,20 @@ export type Database = {
           next_flow_step_index?: number;
           last_message_at?: string | null;
           last_message_preview?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        }
+      >;
+      business_payment_accounts: TableDef<
+        BusinessPaymentAccountRow,
+        {
+          organization_id: string;
+          business_id: string;
+          method: "yape" | "bcp" | "banco_nacion";
+          id?: string;
+          holder_name?: string | null;
+          account_number?: string | null;
+          cci?: string | null;
           created_at?: string;
           updated_at?: string;
         }

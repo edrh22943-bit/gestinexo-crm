@@ -5,6 +5,11 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { MESSAGE_FLOW_MEDIA_BUCKET } from "@/lib/flows/media";
 import { coerceLeadAmount } from "@/lib/leads/amount";
 import { isMissingWhatsAppSchemaError } from "./schema";
+import {
+  isPaymentMethodId,
+  type PaymentAccountDetails,
+} from "@/lib/payments/accounts";
+import { isMissingPaymentAccountsSchemaError } from "@/lib/payments/schema";
 import { flowKnowledgeFromTexts } from "./sales-reply";
 import type {
   FollowUpConversation,
@@ -334,10 +339,13 @@ export function createSupabaseWhatsAppStore(
           .map((step) => step.body_text?.trim() ?? "")
           .filter(Boolean) ?? [];
 
+      const paymentAccounts = await loadPaymentAccounts(db(), input.tenant);
+
       return {
         contact,
         lead,
         flow: texts.length > 0 ? flowKnowledgeFromTexts(texts) : null,
+        paymentAccounts,
       };
     },
 
@@ -465,6 +473,29 @@ type FlowStepRow = {
   media_path: string | null;
   media_mime: string | null;
 };
+
+async function loadPaymentAccounts(
+  client: AdminClient,
+  tenant: WhatsAppTenant,
+): Promise<PaymentAccountDetails[]> {
+  const { data, error } = await client
+    .from("business_payment_accounts")
+    .select("method, holder_name, account_number, cci")
+    .eq("organization_id", tenant.organizationId)
+    .eq("business_id", tenant.businessId);
+  if (error) {
+    if (isMissingPaymentAccountsSchemaError(error)) return [];
+    throw error;
+  }
+  return (data ?? [])
+    .filter((row) => isPaymentMethodId(row.method))
+    .map((row) => ({
+      method: row.method,
+      holderName: row.holder_name,
+      accountNumber: row.account_number,
+      cci: row.cci,
+    }));
+}
 
 async function loadFlowSteps(
   client: AdminClient,
