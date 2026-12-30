@@ -1,3 +1,4 @@
+import type { PaymentAccountDetails } from "@/lib/payments/accounts";
 import type {
   SalesContactContext,
   SalesFlowKnowledge,
@@ -87,6 +88,7 @@ export type WhatsAppWebhookStore = {
     contact: SalesContactContext;
     lead: SalesLeadContext | null;
     flow: SalesFlowKnowledge | null;
+    paymentAccounts: PaymentAccountDetails[];
   }>;
 
   listConversationTurns(input: {

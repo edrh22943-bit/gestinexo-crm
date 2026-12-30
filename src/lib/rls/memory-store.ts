@@ -51,6 +51,15 @@ export type WhatsAppMessageRecord = {
   body_text: string | null;
 };
 
+export type PaymentAccountRecord = {
+  id: string;
+  organization_id: string;
+  business_id: string;
+  method: string;
+  holder_name: string | null;
+  account_number: string | null;
+};
+
 /**
  * In-memory store that applies the same membership gate as Postgres RLS.
  * Demonstrates Negocio A cannot read/modify Negocio B.
@@ -63,6 +72,7 @@ export class TenantMemoryStore {
   private flowSteps = new Map<string, MessageFlowStepRecord>();
   private conversations = new Map<string, WhatsAppConversationRecord>();
   private whatsappMessages = new Map<string, WhatsAppMessageRecord>();
+  private paymentAccounts = new Map<string, PaymentAccountRecord>();
 
   seedMembership(membership: Membership): void {
     this.memberships.push(membership);
@@ -298,6 +308,25 @@ export class TenantMemoryStore {
     return { ok: true, row };
   }
 
+  listPaymentAccounts(authUserId: string): PaymentAccountRecord[] {
+    return [...this.paymentAccounts.values()].filter((row) =>
+      canAccessBusinessRow(this.memberships, authUserId, row),
+    );
+  }
+
+  insertPaymentAccount(
+    authUserId: string,
+    row: PaymentAccountRecord,
+  ):
+    | { ok: true; row: PaymentAccountRecord }
+    | { ok: false; reason: "rls_denied" } {
+    if (!canAccessBusinessRow(this.memberships, authUserId, row)) {
+      return { ok: false, reason: "rls_denied" };
+    }
+    this.paymentAccounts.set(row.id, row);
+    return { ok: true, row };
+  }
+
   /** Seed without RLS (simulates service-role / migration seed). */
   seedContactAsAdmin(row: ContactRecord): void {
     this.contacts.set(row.id, row);
@@ -321,6 +350,10 @@ export class TenantMemoryStore {
 
   seedWhatsAppMessageAsAdmin(row: WhatsAppMessageRecord): void {
     this.whatsappMessages.set(row.id, row);
+  }
+
+  seedPaymentAccountAsAdmin(row: PaymentAccountRecord): void {
+    this.paymentAccounts.set(row.id, row);
   }
 
   isMember(

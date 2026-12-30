@@ -194,6 +194,7 @@ export async function handleWhatsAppWebhookPost(input: {
       },
       lead: sales.lead,
       flow: sales.flow,
+      paymentAccounts: sales.paymentAccounts,
     });
 
     let outboundStatus: WhatsAppMessageStatus = "failed";
@@ -225,6 +226,18 @@ export async function handleWhatsAppWebhookPost(input: {
       errorMessage: outboundError,
       messageType: "text",
     });
+
+    if (decision.internalNote) {
+      await input.store.insertOutboundMessage({
+        tenant,
+        conversation: inbound.conversation,
+        bodyText: decision.internalNote,
+        providerMessageId: null,
+        status: "sent",
+        errorMessage: null,
+        messageType: "internal",
+      });
+    }
 
     if (decision.sendTrustMedia) {
       const files = await input.store.loadTrustMedia(tenant);

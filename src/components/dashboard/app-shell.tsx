@@ -11,6 +11,7 @@ const links = [
   { href: "/leads", label: "Oportunidades", icon: "◇" },
   { href: "/pipeline", label: "Embudo", icon: "▤" },
   { href: "/flows", label: "Flujos", icon: "☰" },
+  { href: "/pagos", label: "Datos de pago", icon: "S/" },
   { href: "/whatsapp", label: "WhatsApp", icon: "◌" },
 ] as const;
 

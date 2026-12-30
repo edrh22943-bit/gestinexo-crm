@@ -185,6 +185,55 @@ describe("WhatsApp webhook POST", () => {
     expect(store.messages.some((m) => m.direction === "inbound")).toBe(true);
   });
 
+  it("cierra con resumen y, si falta Yape, deja nota interna sin inventar números", async () => {
+    const store = new MemoryWhatsAppStore();
+    store.boundPhoneNumberId = FIXTURE_PHONE_NUMBER_ID;
+    const sendText = vi.fn(async (input: { to: string; body: string }) => {
+      void input;
+      return {
+        ok: true as const,
+        providerMessageId: "wamid.CLOSE",
+      };
+    });
+
+    const firstPayload = structuredClone(inboundTextWebhookFixture);
+    firstPayload.entry[0]!.changes[0]!.value.messages[0]!.text.body =
+      "Mi DNI es 45678912. Agencia Shalom Cayma";
+    await handleWhatsAppWebhookPost({
+      ...signedPost(firstPayload),
+      env: configuredEnv,
+      store,
+      sendText,
+    });
+    const summary = sendText.mock.calls[0]?.[0]?.body as string;
+    expect(summary).toMatch(/Resumen de tu pedido/i);
+    expect(summary).toMatch(/45678912/);
+    expect(summary).toMatch(/Yape, BCP o Banco de la Nación/);
+    expect(summary).not.toMatch(/pantallazo/i);
+
+    const secondPayload = structuredClone(inboundTextWebhookFixture);
+    secondPayload.entry[0]!.changes[0]!.value.messages[0]!.id =
+      "wamid.FIXTURE_INBOUND_YAPE";
+    secondPayload.entry[0]!.changes[0]!.value.messages[0]!.text.body = "Yape";
+    await handleWhatsAppWebhookPost({
+      ...signedPost(secondPayload),
+      env: configuredEnv,
+      store,
+      sendText,
+    });
+    const yapeReply = sendText.mock.calls[1]?.[0]?.body as string;
+    expect(yapeReply).toMatch(/Yape/);
+    expect(yapeReply).not.toMatch(/\d{8,}/);
+    expect(
+      store.messages.some(
+        (row) =>
+          row.messageType === "internal" &&
+          (row.bodyText ?? "").includes("Chat interno"),
+      ),
+    ).toBe(true);
+    expect(sendText).toHaveBeenCalledTimes(2);
+  });
+
   it("updates outbound status from a delivery webhook", async () => {
     const store = new MemoryWhatsAppStore();
     store.messages.push({

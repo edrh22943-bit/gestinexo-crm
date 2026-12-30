@@ -107,6 +107,22 @@ describe("multi-tenant isolation: Negocio A ↛ Negocio B", () => {
       conversation_id: "conv_b",
       body_text: "Hola B",
     });
+    store.seedPaymentAccountAsAdmin({
+      id: "pay_a",
+      organization_id: ORG_A,
+      business_id: BIZ_A,
+      method: "yape",
+      holder_name: "Titular A",
+      account_number: "900000001",
+    });
+    store.seedPaymentAccountAsAdmin({
+      id: "pay_b",
+      organization_id: ORG_B,
+      business_id: BIZ_B,
+      method: "yape",
+      holder_name: "Titular B",
+      account_number: "900000002",
+    });
     return store;
   }
 
@@ -249,6 +265,26 @@ describe("multi-tenant isolation: Negocio A ↛ Negocio B", () => {
     ).toEqual({ ok: false, reason: "rls_denied" });
     expect(store.listWhatsAppMessages(USER_B, "conv_b")).toHaveLength(1);
   });
+
+  it("user A cannot read or insert payment accounts of business B", () => {
+    const store = seedStore();
+    expect(store.listPaymentAccounts(USER_A).map((row) => row.id)).toEqual([
+      "pay_a",
+    ]);
+    expect(
+      store.insertPaymentAccount(USER_A, {
+        id: "pay_intrusion",
+        organization_id: ORG_B,
+        business_id: BIZ_B,
+        method: "bcp",
+        holder_name: "Intruso",
+        account_number: "000",
+      }),
+    ).toEqual({ ok: false, reason: "rls_denied" });
+    expect(store.listPaymentAccounts(USER_B).map((row) => row.id)).toEqual([
+      "pay_b",
+    ]);
+  });
 });
 
 describe("SQL migration RLS coverage", () => {
@@ -284,6 +320,10 @@ describe("SQL migration RLS coverage", () => {
     migrationsDir,
     "20261226050000_whatsapp_cloud_api.sql",
   );
+  const paymentAccountsPath = path.join(
+    migrationsDir,
+    "20261230010000_business_payment_accounts.sql",
+  );
   const sql = readFileSync(phase1Path, "utf8");
   const bootstrapSql = readFileSync(bootstrapPath, "utf8");
   const yapeSql = readFileSync(yapePath, "utf8");
@@ -291,6 +331,7 @@ describe("SQL migration RLS coverage", () => {
   const contactsDocumentSql = readFileSync(contactsDocumentPath, "utf8");
   const messageFlowsSql = readFileSync(messageFlowsPath, "utf8");
   const whatsappSql = readFileSync(whatsappPath, "utf8");
+  const paymentAccountsSql = readFileSync(paymentAccountsPath, "utf8");
 
   const businessTables = [
     "contacts",
@@ -519,5 +560,25 @@ describe("SQL migration RLS coverage", () => {
       expect(untilNext).toMatch(/organization_id uuid not null/i);
       expect(untilNext).toMatch(/business_id uuid not null/i);
     }
+  });
+
+  it("payment accounts migration stores methods with RLS and no seed numbers", () => {
+    expect(paymentAccountsSql).toMatch(
+      /create table if not exists public\.business_payment_accounts/i,
+    );
+    expect(paymentAccountsSql).toMatch(/organization_id uuid not null/i);
+    expect(paymentAccountsSql).toMatch(/business_id uuid not null/i);
+    expect(paymentAccountsSql).toMatch(/yape/);
+    expect(paymentAccountsSql).toMatch(/bcp/);
+    expect(paymentAccountsSql).toMatch(/banco_nacion/);
+    expect(paymentAccountsSql).toMatch(
+      /alter table public\.business_payment_accounts enable row level security/i,
+    );
+    expect(paymentAccountsSql).toMatch(
+      /business_payment_accounts_select_member/i,
+    );
+    expect(paymentAccountsSql).toMatch(/is_business_member/i);
+    expect(paymentAccountsSql).not.toMatch(/insert into public\.business_payment_accounts/i);
+    expect(paymentAccountsSql).not.toMatch(/\b9\d{8}\b/);
   });
 });

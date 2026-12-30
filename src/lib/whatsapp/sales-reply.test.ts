@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { PaymentAccountDetails } from "@/lib/payments/accounts";
 import {
   buildFollowUpOffer,
   buildFollowUpReminder,
@@ -149,7 +150,7 @@ describe("decideSalesReply", () => {
     expect(decision.body).toMatch(/Recibí el pantallazo/i);
   });
 
-  it("si el cliente dice que va a pagar, habla del adelanto y no del siguiente paso", () => {
+  it("si el cliente dice que va a pagar, habla del adelanto y no pide pantallazo todavía", () => {
     const decision = decideSalesReply({
       inboundText: "Ok, te pago",
       inboundType: "text",
@@ -160,6 +161,9 @@ describe("decideSalesReply", () => {
     });
     expect(decision.body).toMatch(/adelanto/i);
     expect(decision.body).toMatch(/Yape/i);
+    expect(decision.body).toMatch(/BCP/);
+    expect(decision.body).toMatch(/Banco de la Nación/);
+    expect(decision.body).not.toMatch(/pantallazo/i);
   });
 
   it("marca envío de media si piden fotos de confianza", () => {
@@ -433,5 +437,159 @@ describe("ramas que antes fallaban", () => {
     const decision = replyTo("¿Cuánto cuestan?");
     expect(decision.body).toMatch(/S\/79|S\/ 79/);
     expect(decision.body).toMatch(/gratis/i);
+  });
+});
+
+const closeNow = new Date("2026-12-29T20:00:00.000Z");
+
+const completeContact = {
+  name: "María Lentes",
+  documentNumber: null,
+  phoneE164: "+51987654321",
+};
+
+const savedYape = {
+  method: "yape" as const,
+  holderName: "Titular de prueba",
+  accountNumber: "900000001",
+  cci: null,
+};
+
+function closeReply(
+  inboundText: string,
+  extra?: {
+    history?: Array<{
+      direction: "inbound" | "outbound";
+      messageType: string;
+      bodyText: string | null;
+    }>;
+    paymentAccounts?: PaymentAccountDetails[];
+  },
+) {
+  return decideSalesReply({
+    inboundText,
+    inboundType: "text",
+    history: extra?.history ?? [],
+    contact: completeContact,
+    lead: null,
+    flow: null,
+    paymentAccounts: extra?.paymentAccounts ?? [],
+    now: closeNow,
+  });
+}
+
+describe("cierre del adelanto", () => {
+  it("resume los cuatro datos y pregunta el medio sin pedir pantallazo", () => {
+    const decision = closeReply(
+      "Mi DNI es 45678912. Agencia Shalom Cayma",
+    );
+    expect(decision.body).toMatch(/Resumen de tu pedido/i);
+    expect(decision.body).toMatch(/María Lentes/);
+    expect(decision.body).toMatch(/45678912/);
+    expect(decision.body).toMatch(/987654321/);
+    expect(decision.body).toMatch(/Cayma/);
+    expect(decision.body).toMatch(/29 de diciembre de 2026/);
+    expect(decision.body).toMatch(/Yape, BCP o Banco de la Nación/);
+    expect(decision.body).toMatch(/S\/ 20/);
+    expect(decision.body).toMatch(/gratis/i);
+    expect(decision.body).not.toMatch(/pantallazo/i);
+    expect(decision.body).not.toMatch(/destino/i);
+    expect(decision.internalNote).toBeFalsy();
+  });
+
+  it("si elige Yape y no hay datos guardados, no inventa números y avisa en el chat interno", () => {
+    const decision = closeReply("Yape", {
+      history: [
+        {
+          direction: "inbound",
+          messageType: "text",
+          bodyText: "Mi DNI es 45678912. Agencia Shalom Cayma",
+        },
+        {
+          direction: "outbound",
+          messageType: "text",
+          bodyText:
+            "Resumen de tu pedido. ¿Por qué medio de pago deseas realizar el adelanto de S/ 20?",
+        },
+      ],
+    });
+    expect(decision.body).toMatch(/Yape/);
+    expect(decision.body).not.toMatch(/pantallazo/i);
+    expect(decision.body).not.toMatch(/\d{8,}/);
+    expect(decision.internalNote).toMatch(/Chat interno/i);
+    expect(decision.internalNote).toMatch(/Yape/);
+    expect(decision.internalNote).not.toMatch(/\d{6,}/);
+  });
+
+  it("si elige Yape y los datos están guardados, envía esos datos y recién pide el pantallazo", () => {
+    const decision = closeReply("Yape", {
+      history: [
+        {
+          direction: "inbound",
+          messageType: "text",
+          bodyText: "Mi DNI es 45678912. Agencia Shalom Cayma",
+        },
+      ],
+      paymentAccounts: [savedYape],
+    });
+    expect(decision.body).toMatch(/Titular de prueba/);
+    expect(decision.body).toMatch(/900000001/);
+    expect(decision.body).toMatch(/pantallazo/i);
+    expect(decision.internalNote).toBeFalsy();
+  });
+
+  it("si elige BCP y hay datos guardados, envía titular y cuenta", () => {
+    const decision = closeReply("BCP", {
+      history: [
+        {
+          direction: "inbound",
+          messageType: "text",
+          bodyText: "Mi DNI es 45678912. Agencia Shalom Cayma",
+        },
+      ],
+      paymentAccounts: [
+        {
+          method: "bcp",
+          holderName: "Titular BCP de prueba",
+          accountNumber: "19100000000000",
+          cci: "00219100000000000000",
+        },
+      ],
+    });
+    expect(decision.body).toMatch(/BCP/);
+    expect(decision.body).toMatch(/Titular BCP de prueba/);
+    expect(decision.body).toMatch(/19100000000000/);
+    expect(decision.body).toMatch(/pantallazo/i);
+  });
+
+  it("si elige Banco de la Nación sin datos, no inventa la cuenta", () => {
+    const decision = closeReply("Banco de la Nación", {
+      history: [
+        {
+          direction: "inbound",
+          messageType: "text",
+          bodyText: "Mi DNI es 45678912. Agencia Shalom Cayma",
+        },
+      ],
+    });
+    expect(decision.body).toMatch(/Banco de la Nación/);
+    expect(decision.body).not.toMatch(/\d{8,}/);
+    expect(decision.internalNote).toMatch(/Banco de la Nación/);
+  });
+
+  it("si dice Yape antes de completar los datos, no manda números de pago", () => {
+    const decision = decideSalesReply({
+      inboundText: "Yape",
+      inboundType: "text",
+      history: [],
+      contact: emptyContact,
+      lead: null,
+      flow: null,
+      paymentAccounts: [savedYape],
+      now: closeNow,
+    });
+    expect(decision.body).toMatch(/DNI|agencia/i);
+    expect(decision.body).not.toMatch(/900000001/);
+    expect(decision.body).not.toMatch(/pantallazo/i);
   });
 });

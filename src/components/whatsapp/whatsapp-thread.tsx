@@ -69,13 +69,16 @@ export function WhatsAppThread({
         ) : (
           messages.map((message) => {
             const outbound = message.direction === "outbound";
+            const internal = message.message_type === "internal";
             return (
               <article
                 key={message.id}
                 className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm ${
-                  outbound
-                    ? "ml-auto bg-gx-brand text-white"
-                    : "bg-gx-surface text-gx-ink"
+                  internal
+                    ? "mx-auto w-full max-w-full border border-amber-200 bg-amber-50 text-amber-950"
+                    : outbound
+                      ? "ml-auto bg-gx-brand text-white"
+                      : "bg-gx-surface text-gx-ink"
                 }`}
               >
                 <p className="whitespace-pre-wrap">
@@ -83,10 +86,19 @@ export function WhatsAppThread({
                 </p>
                 <p
                   className={`mt-1 text-[11px] ${
-                    outbound ? "text-white/80" : "text-gx-muted"
+                    internal
+                      ? "text-amber-800"
+                      : outbound
+                        ? "text-white/80"
+                        : "text-gx-muted"
                   }`}
                 >
-                  {outbound ? "Enviado" : "Recibido"} · {formatWhen(message.created_at)}
+                  {internal
+                    ? "Chat interno"
+                    : outbound
+                      ? "Enviado"
+                      : "Recibido"}{" "}
+                  · {formatWhen(message.created_at)}
                   {message.status === "failed" ? " · No enviado" : ""}
                 </p>
                 {message.error_message ? (

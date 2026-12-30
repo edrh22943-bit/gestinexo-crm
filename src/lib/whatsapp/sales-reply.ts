@@ -3,6 +3,15 @@
  * No recorre pasos fijos de un flujo.
  */
 
+import {
+  detectPaymentMethod,
+  formatPaymentAccountReply,
+  isPaymentAccountReady,
+  missingPaymentAccountCustomerReply,
+  missingPaymentAccountInternalNote,
+  paymentAccountFor,
+  type PaymentAccountDetails,
+} from "@/lib/payments/accounts";
 import { FREE_SHIPPING_LINE, matchSalesFaq } from "./sales-faq";
 
 export type SalesTurn = {
@@ -39,11 +48,14 @@ export type SalesReplyInput = {
   contact: SalesContactContext;
   lead: SalesLeadContext | null;
   flow: SalesFlowKnowledge | null;
+  paymentAccounts?: PaymentAccountDetails[] | null;
+  now?: Date;
 };
 
 export type SalesReplyDecision = {
   body: string;
   sendTrustMedia: boolean;
+  internalNote?: string | null;
 };
 
 const DEFAULT_DEPOSIT_SOLES = 20;
@@ -266,6 +278,71 @@ function missingDataLine(facts: SalesFacts): string | null {
   return `Para el envío necesito ${missing.join(", ")}.`;
 }
 
+function hasCompleteSaleData(facts: SalesFacts): boolean {
+  return Boolean(facts.name && facts.dni && facts.phone && facts.agency);
+}
+
+function displayPhone(phone: string | null): string {
+  if (!phone) return "";
+  const digits = phone.replace(/\D/g, "");
+  if (digits.startsWith("51") && digits.length === 11) return digits.slice(2);
+  return phone;
+}
+
+export function formatSaleDate(now: Date): string {
+  return new Intl.DateTimeFormat("es-PE", {
+    timeZone: "America/Lima",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(now);
+}
+
+function paymentMethodQuestion(amount: number): string {
+  return `¿Por qué medio de pago deseas realizar el adelanto de S/ ${formatSoles(amount)}? Puedes elegir Yape, BCP o Banco de la Nación.`;
+}
+
+function buildCloseSummary(
+  facts: SalesFacts,
+  input: SalesReplyInput,
+): string {
+  const amount = depositAmount(input);
+  return [
+    "Resumen de tu pedido:",
+    `Nombre: ${facts.name}`,
+    `DNI: ${facts.dni}`,
+    `Celular: ${displayPhone(facts.phone)}`,
+    `Agencia Shalom: ${facts.agency}`,
+    `Fecha: ${formatSaleDate(input.now ?? new Date())}`,
+    "",
+    FREE_SHIPPING_LINE,
+    paymentMethodQuestion(amount),
+  ].join("\n");
+}
+
+function alreadyAskedPaymentMethod(outbound: string): boolean {
+  return /medio de pago|yape, bcp o banco de la nacion/.test(outbound);
+}
+
+function replyForChosenMethod(
+  method: NonNullable<ReturnType<typeof detectPaymentMethod>>,
+  input: SalesReplyInput,
+): SalesReplyDecision {
+  const amount = formatSoles(depositAmount(input));
+  const account = paymentAccountFor(input.paymentAccounts, method);
+  if (isPaymentAccountReady(account) && account) {
+    return {
+      body: formatPaymentAccountReply({ account, depositSoles: amount }),
+      sendTrustMedia: false,
+    };
+  }
+  return {
+    body: missingPaymentAccountCustomerReply(method, amount),
+    sendTrustMedia: false,
+    internalNote: missingPaymentAccountInternalNote(method),
+  };
+}
+
 function matches(text: string, pattern: RegExp): boolean {
   return pattern.test(normalizeSalesText(text));
 }
@@ -335,6 +412,18 @@ export function decideSalesReply(input: SalesReplyInput): SalesReplyDecision {
     };
   }
 
+  const chosenMethod = detectPaymentMethod(text);
+  if (chosenMethod) {
+    if (!hasCompleteSaleData(facts)) {
+      const missing = missingDataLine(facts);
+      return {
+        body: `Para el adelanto de S/ ${formatSoles(depositAmount(input))} primero necesito tus datos de envío. ${missing ?? ""}`.trim(),
+        sendTrustMedia: false,
+      };
+    }
+    return replyForChosenMethod(chosenMethod, input);
+  }
+
   const faqAnswer = matchSalesFaq(normalizeSalesText(text));
   if (faqAnswer) {
     return { body: faqAnswer, sendTrustMedia: false };
@@ -350,11 +439,32 @@ export function decideSalesReply(input: SalesReplyInput): SalesReplyDecision {
     };
   }
 
+  const providedData =
+    extractDni(text) ||
+    extractName(text) ||
+    extractAgency(text) ||
+    (extractPhone(text) && /\d{8,}/.test(text));
+  if (providedData) {
+    const missing = missingDataLine(facts);
+    if (missing) {
+      return {
+        body: `Gracias, ya anoté lo que enviaste. ${missing}`,
+        sendTrustMedia: false,
+      };
+    }
+    return {
+      body: buildCloseSummary(facts, input),
+      sendTrustMedia: false,
+    };
+  }
+
   if (matches(text, /ciudad|envio|enviar|llega|shalom|provincia|flete|destino|gratis/)) {
     if (facts.city) {
       const missing = missingDataLine(facts);
       return {
-        body: `Perfecto, enviamos a ${facts.city} por Shalom. ${FREE_SHIPPING_LINE} ${missing ?? "Ya tengo tus datos; el siguiente paso es el adelanto."}`.trim(),
+        body: missing
+          ? `Perfecto, enviamos a ${facts.city} por Shalom. ${FREE_SHIPPING_LINE} ${missing}`.trim()
+          : buildCloseSummary(facts, input),
         sendTrustMedia: false,
       };
     }
@@ -366,8 +476,15 @@ export function decideSalesReply(input: SalesReplyInput): SalesReplyDecision {
 
   if (asksDeposit(normalizeSalesText(text))) {
     const amount = depositAmount(input);
+    if (hasCompleteSaleData(facts)) {
+      return {
+        body: buildCloseSummary(facts, input),
+        sendTrustMedia: false,
+      };
+    }
+    const missing = missingDataLine(facts);
     return {
-      body: `Para separar el pedido el adelanto es de S/ ${formatSoles(amount)} por Yape. Cuando pagues, envíame el pantallazo por aquí. El saldo se paga cuando llega a tu ciudad.`,
+      body: `Para separar el pedido el adelanto es de S/ ${formatSoles(amount)}. ${paymentMethodQuestion(amount)} ${missing ?? ""} El saldo se paga cuando llega a tu ciudad.`.replace(/\s+/g, " ").trim(),
       sendTrustMedia: false,
     };
   }
@@ -413,29 +530,12 @@ export function decideSalesReply(input: SalesReplyInput): SalesReplyDecision {
     };
   }
 
-  const providedData =
-    extractDni(text) ||
-    extractName(text) ||
-    extractAgency(text) ||
-    (extractPhone(text) && /\d{8,}/.test(text));
-  if (providedData) {
-    const missing = missingDataLine(facts);
-    if (missing) {
-      return {
-        body: `Gracias, ya anoté lo que enviaste. ${missing}`,
-        sendTrustMedia: false,
-      };
-    }
-    return {
-      body: `Listo, tengo nombre, DNI, celular y agencia. El adelanto para separar es S/ ${formatSoles(depositAmount(input))} por Yape. Cuando pagues, mándame el pantallazo.`,
-      sendTrustMedia: false,
-    };
-  }
-
   if (facts.city && matches(text, new RegExp(normalizeSalesText(facts.city)))) {
     const missing = missingDataLine(facts);
     return {
-      body: `Anotado, envío a ${facts.city} por Shalom, envío gratis. ${missing ?? `Si avanzamos, el adelanto es S/ ${formatSoles(depositAmount(input))}.`}`,
+      body: missing
+        ? `Anotado, envío a ${facts.city} por Shalom, envío gratis. ${missing}`
+        : buildCloseSummary(facts, input),
       sendTrustMedia: false,
     };
   }
@@ -452,12 +552,16 @@ export function decideSalesReply(input: SalesReplyInput): SalesReplyDecision {
   if (text) {
     const missing = missingDataLine(facts);
     const follow =
-      lead?.paymentStatus === "pendiente_adelanto"
-        ? `Si quieres separar el pedido, el adelanto es S/ ${formatSoles(depositAmount(input))} por Yape.`
-        : missing ??
-          (facts.city
-            ? `Seguimos con el envío a ${facts.city}.`
-            : "¿A qué ciudad te lo enviamos?");
+      hasCompleteSaleData(facts)
+        ? alreadyAskedPaymentMethod(outbound)
+          ? paymentMethodQuestion(depositAmount(input))
+          : buildCloseSummary(facts, input)
+        : lead?.paymentStatus === "pendiente_adelanto"
+          ? `Si quieres separar el pedido, el adelanto es S/ ${formatSoles(depositAmount(input))}. ${paymentMethodQuestion(depositAmount(input))}`
+          : missing ??
+            (facts.city
+              ? `Seguimos con el envío a ${facts.city}.`
+              : "¿A qué ciudad te lo enviamos?");
     return {
       body: `Te leí: «${text.slice(0, 180)}». ${follow} Si tu pregunta es otra, dímela y te respondo sobre eso.`,
       sendTrustMedia: false,
@@ -466,7 +570,7 @@ export function decideSalesReply(input: SalesReplyInput): SalesReplyDecision {
 
   if (outbound.includes("adelanto") || facts.askedPrice) {
     return {
-      body: "Quedo atento. Si quieres avanzar, mándame tu ciudad o el pantallazo del adelanto.",
+      body: "Quedo atento. Si quieres avanzar, mándame tu ciudad o el medio de pago del adelanto.",
       sendTrustMedia: false,
     };
   }
@@ -500,5 +604,5 @@ export function buildFollowUpOffer(input: {
     offerFromFlow ??
     "Te dejo la oferta: lentes con envío Shalom gratis a todo el Perú.";
   const shipping = /gratis/i.test(offer) ? "" : ` ${FREE_SHIPPING_LINE}`;
-  return `${offer}${shipping} ${price} El adelanto habitual es S/ ${formatSoles(input.lead?.depositAmount && input.lead.depositAmount > 0 ? input.lead.depositAmount : DEFAULT_DEPOSIT_SOLES)} por Yape. Si te interesa, respóndeme y seguimos.`;
+  return `${offer}${shipping} ${price} El adelanto habitual es S/ ${formatSoles(input.lead?.depositAmount && input.lead.depositAmount > 0 ? input.lead.depositAmount : DEFAULT_DEPOSIT_SOLES)}. Puedes pagarlo por Yape, BCP o Banco de la Nación. Si te interesa, respóndeme y seguimos.`;
 }
