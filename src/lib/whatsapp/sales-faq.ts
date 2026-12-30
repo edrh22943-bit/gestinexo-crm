@@ -222,6 +222,10 @@ const FAQ_RULES: FaqRule[] = [
       has(text, /envio (es )?gratis|es gratis|flete gratis|el envio es pago|pagan el envio|cuesta el envio|envio tiene costo/),
     answer: FREE_SHIPPING_LINE,
   },
+  {
+    test: (text) => has(text, /modelo/),
+    answer: `El modelo es el kit 6 en 1. ${KIT_CONTENTS}`,
+  },
 ];
 
 export function matchSalesFaq(normalizedText: string): string | null {
