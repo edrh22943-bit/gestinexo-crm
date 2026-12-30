@@ -34,6 +34,8 @@ export type SalesContactContext = {
   name: string | null;
   documentNumber: string | null;
   phoneE164: string | null;
+  city?: string | null;
+  shalomAgency?: string | null;
 };
 
 export type SalesFlowKnowledge = {
@@ -318,6 +320,21 @@ type SalesFacts = {
   askedPrice: boolean;
 };
 
+function collectCity(input: SalesReplyInput): string | null {
+  const texts = [
+    ...input.history
+      .filter((turn) => turn.direction === "inbound")
+      .map((turn) => turn.bodyText ?? ""),
+    input.inboundText ?? "",
+  ];
+  let city = input.contact.city || null;
+  for (const text of texts) {
+    const found = extractCity(text);
+    if (found) city = found;
+  }
+  return city;
+}
+
 function collectFacts(input: SalesReplyInput): SalesFacts {
   const blob = inboundBlob(input);
   const historyHasImage = input.history.some(
@@ -327,11 +344,11 @@ function collectFacts(input: SalesReplyInput): SalesFacts {
         (turn.bodyText ?? "").toLowerCase().includes("[imagen]")),
   );
   return {
-    city: extractCity(blob),
+    city: collectCity(input),
     dni: input.contact.documentNumber || extractDni(blob),
     phone: input.contact.phoneE164 || extractPhone(blob),
     name: usableContactName(input.contact.name) || extractName(blob),
-    agency: collectAgency(input),
+    agency: collectAgency(input) || input.contact.shalomAgency || null,
     sentImage:
       input.inboundType === "image" ||
       historyHasImage ||
@@ -378,6 +395,31 @@ function missingDataLine(facts: SalesFacts): string | null {
 
 function hasCompleteSaleData(facts: SalesFacts): boolean {
   return Boolean(facts.name && facts.dni && facts.phone && facts.agency);
+}
+
+export type SaleCaptureFacts = {
+  name: string;
+  dni: string;
+  phone: string;
+  city: string;
+  agency: string;
+};
+
+/** Datos listos para guardar en el contacto y registrar la venta. */
+export function collectSaleCaptureFacts(
+  input: SalesReplyInput,
+): SaleCaptureFacts | null {
+  const facts = collectFacts(input);
+  if (!facts.name || !facts.dni || !facts.phone || !facts.city || !facts.agency) {
+    return null;
+  }
+  return {
+    name: facts.name,
+    dni: facts.dni,
+    phone: facts.phone,
+    city: facts.city,
+    agency: facts.agency,
+  };
 }
 
 function displayPhone(phone: string | null): string {

@@ -1,5 +1,6 @@
 import type { PaymentAccountDetails } from "@/lib/payments/accounts";
 import type {
+  SaleCaptureFacts,
   SalesContactContext,
   SalesFlowKnowledge,
   SalesLeadContext,
@@ -27,7 +28,11 @@ export type WhatsAppConversationRecord = {
 };
 
 export type InsertInboundResult =
-  | { inserted: true; conversation: WhatsAppConversationRecord }
+  | {
+      inserted: true;
+      conversation: WhatsAppConversationRecord;
+      messageId: string;
+    }
   | { inserted: false; reason: "duplicate" };
 
 export type TrustMediaFile = {
@@ -121,5 +126,26 @@ export type WhatsAppWebhookStore = {
   updateMessageStatus(input: {
     providerMessageId: string;
     status: WhatsAppMessageStatus;
+  }): Promise<void>;
+
+  saveSaleCapture(input: {
+    tenant: WhatsAppTenant;
+    contactId: string;
+    facts: SaleCaptureFacts;
+  }): Promise<{ leadId: string | null }>;
+
+  saveInboundMessageMedia(input: {
+    tenant: WhatsAppTenant;
+    messageId: string;
+    mediaPath: string;
+    mediaMime: string;
+    bytes: Uint8Array;
+  }): Promise<void>;
+
+  attachPaymentProof(input: {
+    tenant: WhatsAppTenant;
+    contactId: string | null;
+    conversationId: string;
+    mediaPath: string | null;
   }): Promise<void>;
 };

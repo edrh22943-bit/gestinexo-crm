@@ -15,7 +15,8 @@ import {
 import { coerceLeadAmount, formatLeadAmount } from "@/lib/leads/amount";
 import {
   computeBalanceDue,
-  formatPaymentStatus,
+  formatLeadPaymentReview,
+  leadProofPresent,
 } from "@/lib/leads/payment";
 import type { LeadFormOption } from "./lead-create-form";
 import { LeadPaymentFields } from "./lead-payment-fields";
@@ -31,6 +32,9 @@ export function LeadDetail({
   lead,
   contactName,
   contactDocumentNumber,
+  contactCity,
+  contactAgency,
+  proofImageUrl,
   stageName,
   contacts,
   stages,
@@ -42,6 +46,9 @@ export function LeadDetail({
   lead: Lead;
   contactName: string;
   contactDocumentNumber: string | null;
+  contactCity: string | null;
+  contactAgency: string | null;
+  proofImageUrl: string | null;
   stageName: string;
   contacts: LeadFormOption[];
   stages: LeadFormOption[];
@@ -141,7 +148,34 @@ export function LeadDetail({
                   Estado de pago
                 </dt>
                 <dd className="mt-1 text-sm text-gx-ink">
-                  {formatPaymentStatus(lead.payment_status)}
+                  {formatLeadPaymentReview(
+                    lead.payment_status,
+                    leadProofPresent(lead),
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-gx-muted">
+                  DNI
+                </dt>
+                <dd className="mt-1 text-sm text-gx-ink">
+                  {contactDocumentNumber ?? "—"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-gx-muted">
+                  Ciudad
+                </dt>
+                <dd className="mt-1 text-sm text-gx-ink">
+                  {contactCity ?? "—"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-gx-muted">
+                  Agencia Shalom
+                </dt>
+                <dd className="mt-1 text-sm text-gx-ink">
+                  {contactAgency ?? "—"}
                 </dd>
               </div>
               <div className="sm:col-span-2">
@@ -149,7 +183,20 @@ export function LeadDetail({
                   Pantallazo adelanto
                 </dt>
                 <dd className="mt-1 break-all text-sm text-gx-ink">
-                  {lead.payment_proof_url ? (
+                  {proofImageUrl ? (
+                    <div className="flex flex-col gap-2">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={proofImageUrl}
+                        alt="Pantallazo del adelanto"
+                        className="max-h-96 w-full max-w-md rounded-xl border border-gx-line object-contain"
+                      />
+                      <p className="text-sm text-gx-muted">
+                        Pantallazo en revisión. El pago no queda aprobado solo
+                        porque llegó la imagen.
+                      </p>
+                    </div>
+                  ) : lead.payment_proof_url ? (
                     <a
                       href={lead.payment_proof_url}
                       target="_blank"

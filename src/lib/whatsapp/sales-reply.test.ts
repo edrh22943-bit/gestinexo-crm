@@ -3,6 +3,7 @@ import type { PaymentAccountDetails } from "@/lib/payments/accounts";
 import {
   buildFollowUpOffer,
   buildFollowUpReminder,
+  collectSaleCaptureFacts,
   decideSalesReply,
   flowKnowledgeFromTexts,
 } from "./sales-reply";
@@ -637,5 +638,45 @@ describe("cierre del adelanto", () => {
     expect(decision.body).toMatch(/DNI|agencia/i);
     expect(decision.body).not.toMatch(/900000001/);
     expect(decision.body).not.toMatch(/pantallazo/i);
+  });
+});
+
+describe("collectSaleCaptureFacts", () => {
+  it("pide nombre, DNI, celular, ciudad y agencia antes de registrar", () => {
+    expect(
+      collectSaleCaptureFacts({
+        inboundText: "Mi DNI es 45678912. Agencia Shalom Cayma",
+        inboundType: "text",
+        history: [],
+        contact: emptyContact,
+        lead: null,
+        flow: null,
+      }),
+    ).toBeNull();
+  });
+
+  it("junta los cinco datos del chat", () => {
+    expect(
+      collectSaleCaptureFacts({
+        inboundText: "Mi DNI es 45678912. Agencia Shalom Cayma",
+        inboundType: "text",
+        history: [
+          {
+            direction: "inbound",
+            messageType: "text",
+            bodyText: "Arequipa",
+          },
+        ],
+        contact: emptyContact,
+        lead: null,
+        flow: null,
+      }),
+    ).toEqual({
+      name: "María Lentes",
+      dni: "45678912",
+      phone: "+51987654321",
+      city: "Arequipa",
+      agency: "Cayma",
+    });
   });
 });

@@ -3,10 +3,18 @@ import type { FlowStepForReply } from "./flow-reply";
 import type { PaymentAccountDetails } from "@/lib/payments/accounts";
 import { flowKnowledgeFromTexts } from "./sales-reply";
 import type {
+  SaleCaptureFacts,
   SalesContactContext,
   SalesLeadContext,
   SalesTurn,
 } from "./sales-reply";
+import {
+  DEFAULT_SALE_DEPOSIT_SOLES,
+  documentFromSaleFacts,
+  phoneFromSaleFacts,
+  saleTitleFromFacts,
+  tidySaleText,
+} from "./sale-capture";
 import type {
   FollowUpConversation,
   InsertInboundResult,
@@ -17,6 +25,7 @@ import type {
 } from "./store";
 
 type MemoryMessage = {
+  id?: string;
   providerMessageId: string | null;
   direction: "inbound" | "outbound";
   bodyText: string | null;
@@ -24,6 +33,20 @@ type MemoryMessage = {
   conversationId: string;
   messageType: string;
   createdAt: string;
+  mediaPath?: string | null;
+  mediaMime?: string | null;
+};
+
+export type MemoryLead = {
+  id: string;
+  contactId: string;
+  organizationId: string;
+  businessId: string;
+  title: string;
+  depositAmount: number | null;
+  paymentStatus: string | null;
+  paymentProofPath: string | null;
+  stageName: string | null;
 };
 
 /**
@@ -43,10 +66,17 @@ export class MemoryWhatsAppStore implements WhatsAppWebhookStore {
     phone: string | null;
     name: string | null;
     documentNumber: string | null;
+    city: string | null;
+    shalomAgency: string | null;
+    organizationId: string;
+    businessId: string;
   }> = [];
+  leads: MemoryLead[] = [];
   leadByContact = new Map<string, SalesLeadContext>();
   paymentAccounts: PaymentAccountDetails[] = [];
   trustMedia: TrustMediaFile[] = [];
+  shalomJobs: Array<{ leadId: string }> = [];
+  storedMedia = new Map<string, { bytes: Uint8Array; mime: string }>();
   nowIso = () => new Date().toISOString();
 
   async resolveTenant(input: {
@@ -91,6 +121,10 @@ export class MemoryWhatsAppStore implements WhatsAppWebhookStore {
       phone: input.phoneE164,
       name: input.name,
       documentNumber: null,
+      city: null,
+      shalomAgency: null,
+      organizationId: input.tenant.organizationId,
+      businessId: input.tenant.businessId,
     });
     return { contactId: id };
   }
@@ -138,7 +172,9 @@ export class MemoryWhatsAppStore implements WhatsAppWebhookStore {
     if (await this.findMessageByProviderId(input.providerMessageId)) {
       return { inserted: false, reason: "duplicate" };
     }
+    const messageId = `msg-${this.messages.length + 1}`;
     this.messages.push({
+      id: messageId,
       providerMessageId: input.providerMessageId,
       direction: "inbound",
       bodyText: input.bodyText,
@@ -146,8 +182,14 @@ export class MemoryWhatsAppStore implements WhatsAppWebhookStore {
       conversationId: input.conversation.id,
       messageType: input.messageType,
       createdAt: this.nowIso(),
+      mediaPath: null,
+      mediaMime: null,
     });
-    return { inserted: true, conversation: input.conversation };
+    return {
+      inserted: true,
+      conversation: input.conversation,
+      messageId,
+    };
   }
 
   async loadActiveFlow(): Promise<{
@@ -176,9 +218,13 @@ export class MemoryWhatsAppStore implements WhatsAppWebhookStore {
         name: contactRow?.name ?? null,
         documentNumber: contactRow?.documentNumber ?? null,
         phoneE164: contactRow?.phone ?? null,
+        city: contactRow?.city ?? null,
+        shalomAgency: contactRow?.shalomAgency ?? null,
       },
       lead: input.contactId
-        ? (this.leadByContact.get(input.contactId) ?? null)
+        ? (this.leadContextFor(input.contactId) ??
+          this.leadByContact.get(input.contactId) ??
+          null)
         : null,
       flow: texts.length > 0 ? flowKnowledgeFromTexts(texts) : null,
       paymentAccounts: this.paymentAccounts,
@@ -250,6 +296,7 @@ export class MemoryWhatsAppStore implements WhatsAppWebhookStore {
     messageType?: string;
   }): Promise<void> {
     this.messages.push({
+      id: `msg-${this.messages.length + 1}`,
       providerMessageId: input.providerMessageId,
       direction: "outbound",
       bodyText: input.bodyText,
@@ -257,6 +304,8 @@ export class MemoryWhatsAppStore implements WhatsAppWebhookStore {
       conversationId: input.conversation.id,
       messageType: input.messageType ?? "text",
       createdAt: this.nowIso(),
+      mediaPath: null,
+      mediaMime: null,
     });
   }
 
@@ -269,5 +318,117 @@ export class MemoryWhatsAppStore implements WhatsAppWebhookStore {
         ? { ...row, status: input.status }
         : row,
     );
+  }
+
+  private leadContextFor(contactId: string): SalesLeadContext | null {
+    const lead = [...this.leads]
+      .reverse()
+      .find((row) => row.contactId === contactId);
+    if (!lead) return null;
+    return {
+      amount: null,
+      depositAmount: lead.depositAmount,
+      paymentStatus: lead.paymentStatus,
+      shalomGuide: null,
+      shalomKey: null,
+      shalomTracking: null,
+      stageName: lead.stageName,
+    };
+  }
+
+  async saveSaleCapture(input: {
+    tenant: WhatsAppTenant;
+    contactId: string;
+    facts: SaleCaptureFacts;
+  }): Promise<{ leadId: string | null }> {
+    const contact = this.contacts.find(
+      (row) =>
+        row.id === input.contactId &&
+        row.organizationId === input.tenant.organizationId &&
+        row.businessId === input.tenant.businessId,
+    );
+    if (!contact) return { leadId: null };
+
+    contact.name = input.facts.name;
+    contact.documentNumber = documentFromSaleFacts(input.facts.dni);
+    contact.phone = phoneFromSaleFacts(input.facts.phone) ?? contact.phone;
+    contact.city = tidySaleText(input.facts.city);
+    contact.shalomAgency = tidySaleText(input.facts.agency);
+
+    const existing = this.leads.find(
+      (row) =>
+        row.contactId === input.contactId &&
+        row.organizationId === input.tenant.organizationId &&
+        row.businessId === input.tenant.businessId,
+    );
+    if (existing) {
+      existing.title = saleTitleFromFacts(input.facts);
+      if (existing.depositAmount == null) {
+        existing.depositAmount = DEFAULT_SALE_DEPOSIT_SOLES;
+      }
+      return { leadId: existing.id };
+    }
+
+    const created: MemoryLead = {
+      id: `lead-${this.leads.length + 1}`,
+      contactId: input.contactId,
+      organizationId: input.tenant.organizationId,
+      businessId: input.tenant.businessId,
+      title: saleTitleFromFacts(input.facts),
+      depositAmount: DEFAULT_SALE_DEPOSIT_SOLES,
+      paymentStatus: "pendiente_adelanto",
+      paymentProofPath: null,
+      stageName: "Adelanto pendiente",
+    };
+    this.leads.push(created);
+    return { leadId: created.id };
+  }
+
+  async saveInboundMessageMedia(input: {
+    tenant: WhatsAppTenant;
+    messageId: string;
+    mediaPath: string;
+    mediaMime: string;
+    bytes: Uint8Array;
+  }): Promise<void> {
+    void input.tenant;
+    this.storedMedia.set(input.mediaPath, {
+      bytes: input.bytes,
+      mime: input.mediaMime,
+    });
+    this.messages = this.messages.map((row) =>
+      row.id === input.messageId
+        ? { ...row, mediaPath: input.mediaPath, mediaMime: input.mediaMime }
+        : row,
+    );
+  }
+
+  async attachPaymentProof(input: {
+    tenant: WhatsAppTenant;
+    contactId: string | null;
+    conversationId: string;
+    mediaPath: string | null;
+  }): Promise<void> {
+    if (!input.contactId) return;
+    const mediaPath =
+      input.mediaPath ??
+      [...this.messages]
+        .reverse()
+        .find(
+          (row) =>
+            row.conversationId === input.conversationId &&
+            row.direction === "inbound" &&
+            row.mediaPath,
+        )?.mediaPath ??
+      null;
+    if (!mediaPath) return;
+    const lead = this.leads.find(
+      (row) =>
+        row.contactId === input.contactId &&
+        row.organizationId === input.tenant.organizationId &&
+        row.businessId === input.tenant.businessId,
+    );
+    if (!lead) return;
+    lead.paymentProofPath = mediaPath;
   }
 }

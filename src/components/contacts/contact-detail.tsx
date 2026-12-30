@@ -92,6 +92,22 @@ export function ContactDetail({
                   {contact.email ?? "—"}
                 </dd>
               </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-gx-muted">
+                  Ciudad
+                </dt>
+                <dd className="mt-1 text-sm text-gx-ink">
+                  {contact.city ?? "—"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-gx-muted">
+                  Agencia Shalom
+                </dt>
+                <dd className="mt-1 text-sm text-gx-ink">
+                  {contact.shalom_agency ?? "—"}
+                </dd>
+              </div>
             </dl>
             <div className="flex flex-wrap gap-2">
               <button

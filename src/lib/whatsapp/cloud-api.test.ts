@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import {
   buildWhatsAppMediaPayload,
   buildWhatsAppTextPayload,
+  downloadWhatsAppMedia,
   sendWhatsAppMedia,
   sendWhatsAppText,
+  whatsappMediaLookupUrl,
   whatsappMediaUrl,
   whatsappMessagesUrl,
   whatsappSupportedMediaMime,
@@ -131,6 +133,38 @@ describe("WhatsApp Cloud API media", () => {
       ok: true,
       providerMessageId: "wamid.FIXTURE_OUTBOUND_1",
     });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("baja el pantallazo con el token y no llama a Meta de verdad", async () => {
+    const fetchImpl = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      const headers = init?.headers as Record<string, string>;
+      expect(headers.Authorization).toBe("Bearer fixture-access-token");
+      if (String(url) === whatsappMediaLookupUrl("media-proof-1")) {
+        return new Response(
+          JSON.stringify({
+            url: "https://example.test/proof.jpg",
+            mime_type: "image/jpeg",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      expect(String(url)).toBe("https://example.test/proof.jpg");
+      return new Response(new Uint8Array([9, 8, 7]), {
+        status: 200,
+        headers: { "Content-Type": "image/jpeg" },
+      });
+    });
+
+    const result = await downloadWhatsAppMedia({
+      mediaId: "media-proof-1",
+      accessToken: "fixture-access-token",
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.mime).toBe("image/jpeg");
+    expect([...result.bytes]).toEqual([9, 8, 7]);
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 });

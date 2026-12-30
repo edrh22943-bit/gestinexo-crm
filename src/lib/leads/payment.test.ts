@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   computeBalanceDue,
+  formatLeadPaymentReview,
   formatPaymentStatus,
+  leadProofPresent,
   parseDepositAmount,
   parsePaymentProofUrl,
   parsePaymentStatus,
@@ -60,6 +62,24 @@ describe("formatPaymentStatus", () => {
       "Pendiente adelanto",
     );
     expect(formatPaymentStatus(null)).toBe("—");
+  });
+});
+
+describe("formatLeadPaymentReview", () => {
+  it("con pantallazo sigue en revisión y no dice Adelanto OK", () => {
+    expect(formatLeadPaymentReview("pendiente_adelanto", true)).toBe(
+      "Pantallazo en revisión",
+    );
+    expect(formatLeadPaymentReview("pendiente_adelanto", true)).not.toBe(
+      "Adelanto OK",
+    );
+    expect(formatLeadPaymentReview("adelanto_ok", true)).toBe("Adelanto OK");
+    expect(
+      leadProofPresent({
+        payment_proof_path: "org/biz/whatsapp/c/p.jpg",
+        payment_proof_url: null,
+      }),
+    ).toBe(true);
   });
 });
 

@@ -29,10 +29,16 @@ export function WhatsAppThread({
   conversation,
   messages,
   canSend,
+  mediaUrls = {},
+  saleHref,
+  contactHref,
 }: {
   conversation: WhatsAppConversationRow;
   messages: WhatsAppMessageRow[];
   canSend: boolean;
+  mediaUrls?: Record<string, string>;
+  saleHref?: string | null;
+  contactHref?: string | null;
 }) {
   const [state, action, pending] = useActionState(
     sendWhatsAppReplyAction,
@@ -59,6 +65,18 @@ export function WhatsAppThread({
         <p className="mt-1 text-sm text-gx-muted">
           {conversation.customer_phone_e164 || conversation.customer_wa_id}
         </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {contactHref ? (
+            <Link href={contactHref} className="gx-btn-secondary px-3 py-1.5 text-xs">
+              Ver contacto
+            </Link>
+          ) : null}
+          {saleHref ? (
+            <Link href={saleHref} className="gx-btn-secondary px-3 py-1.5 text-xs">
+              Ver venta
+            </Link>
+          ) : null}
+        </div>
       </div>
 
       <section className="gx-panel flex flex-col gap-3 p-4 sm:p-5">
@@ -81,9 +99,26 @@ export function WhatsAppThread({
                       : "bg-gx-surface text-gx-ink"
                 }`}
               >
+                {mediaUrls[message.id] ? (
+                  // Signed URLs caducan; no pasan por el optimizador de Next.
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={mediaUrls[message.id]}
+                    alt="Pantallazo recibido por WhatsApp"
+                    className="mb-2 max-h-80 w-full rounded-xl object-contain"
+                  />
+                ) : null}
                 <p className="whitespace-pre-wrap">
                   {message.body_text || `[${message.message_type}]`}
                 </p>
+                {!outbound &&
+                !internal &&
+                message.message_type === "image" ? (
+                  <p className="mt-1 text-[11px] text-gx-muted">
+                    Pantallazo en revisión. El pago no queda aprobado solo por
+                    la imagen.
+                  </p>
+                ) : null}
                 <p
                   className={`mt-1 text-[11px] ${
                     internal

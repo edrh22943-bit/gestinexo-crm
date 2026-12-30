@@ -17,7 +17,10 @@ import {
   formatLeadAmount,
   formatMoneyPEN,
 } from "@/lib/leads/amount";
-import { formatPaymentStatus } from "@/lib/leads/payment";
+import {
+  formatLeadPaymentReview,
+  leadProofPresent,
+} from "@/lib/leads/payment";
 import { isClosedStageName } from "@/lib/pipeline/stages";
 import type { LeadRow as Lead, PipelineStageRow } from "@/types/database";
 
@@ -342,7 +345,10 @@ function KanbanCard({
         {formatLeadAmount(item.lead.amount)}
       </p>
       <p className="mt-0.5 text-xs text-gx-muted">
-        {formatPaymentStatus(item.lead.payment_status)}
+        {formatLeadPaymentReview(
+          item.lead.payment_status,
+          leadProofPresent(item.lead),
+        )}
       </p>
       <label className="mt-2 flex flex-col gap-1 text-xs">
         <span className="font-medium text-gx-muted">Mover a</span>

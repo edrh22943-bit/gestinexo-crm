@@ -7,6 +7,7 @@ import { toTenantFilter } from "@/lib/tenant/scope";
 import { WHATSAPP_SCHEMA_MISSING_MESSAGE } from "@/lib/whatsapp/constants";
 import { canSendWhatsAppText } from "@/lib/whatsapp/env";
 import { isMissingWhatsAppSchemaError } from "@/lib/whatsapp/schema";
+import { signInboundMediaUrl } from "@/lib/whatsapp/inbound-media-storage";
 import type {
   WhatsAppConversationRow,
   WhatsAppMessageRow,
@@ -68,11 +69,42 @@ export default async function WhatsAppThreadPage({
     );
   }
 
+  const rows = (messages ?? []) as WhatsAppMessageRow[];
+  const mediaUrls: Record<string, string> = {};
+  for (const message of rows) {
+    const signed = await signInboundMediaUrl(
+      supabase,
+      message.media_path,
+      filter.organization_id,
+      filter.business_id,
+    );
+    if (signed) mediaUrls[message.id] = signed;
+  }
+
+  let saleHref: string | null = null;
+  if (conversation.contact_id) {
+    const { data: lead } = await supabase
+      .from("leads")
+      .select("id")
+      .eq("contact_id", conversation.contact_id)
+      .eq("organization_id", filter.organization_id)
+      .eq("business_id", filter.business_id)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    saleHref = lead?.id ? `/leads/${lead.id}` : null;
+  }
+
   return (
     <WhatsAppThread
       conversation={conversation as WhatsAppConversationRow}
-      messages={(messages ?? []) as WhatsAppMessageRow[]}
+      messages={rows}
       canSend={canSendWhatsAppText()}
+      mediaUrls={mediaUrls}
+      contactHref={
+        conversation.contact_id ? `/contacts/${conversation.contact_id}` : null
+      }
+      saleHref={saleHref}
     />
   );
 }

@@ -38,6 +38,10 @@ export type ContactRow = {
   email: string | null;
   /** DNI / CE / pasaporte; usado al encolar Shalom. */
   document_number: string | null;
+  /** Ciudad de envío leída del chat. */
+  city: string | null;
+  /** Agencia Shalom de destino leída del chat. */
+  shalom_agency: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -84,6 +88,8 @@ export type LeadRow = {
   payment_status: PaymentStatus | null;
   /** URL texto del pantallazo de depósito. */
   payment_proof_url: string | null;
+  /** Ruta del pantallazo descargado de WhatsApp. No aprueba el pago. */
+  payment_proof_path: string | null;
   /** Campos opcionales Shalom (guía / clave / tracking). */
   shalom_guide: string | null;
   shalom_key: string | null;
@@ -224,6 +230,8 @@ export type WhatsAppMessageRow = {
   provider_message_id: string | null;
   message_type: string;
   body_text: string | null;
+  media_path: string | null;
+  media_mime: string | null;
   status: WhatsAppMessageStatus;
   error_message: string | null;
   created_at: string;
@@ -277,6 +285,8 @@ export type Database = {
           phone_e164?: string | null;
           email?: string | null;
           document_number?: string | null;
+          city?: string | null;
+          shalom_agency?: string | null;
           created_at?: string;
           updated_at?: string;
         }
@@ -319,6 +329,7 @@ export type Database = {
           deposit_amount?: number | null;
           payment_status?: PaymentStatus | null;
           payment_proof_url?: string | null;
+          payment_proof_path?: string | null;
           shalom_guide?: string | null;
           shalom_key?: string | null;
           shalom_tracking?: string | null;
@@ -455,6 +466,8 @@ export type Database = {
           provider_message_id?: string | null;
           message_type?: string;
           body_text?: string | null;
+          media_path?: string | null;
+          media_mime?: string | null;
           status?: WhatsAppMessageStatus;
           error_message?: string | null;
           created_at?: string;
@@ -513,6 +526,10 @@ export type Database = {
         Returns: undefined;
       };
       message_flow_media_tenant_ok: {
+        Args: { object_name: string };
+        Returns: boolean;
+      };
+      whatsapp_inbound_media_tenant_ok: {
         Args: { object_name: string };
         Returns: boolean;
       };

@@ -30,7 +30,7 @@ export function isMissingWhatsAppSchemaError(error: unknown): boolean {
   const code = rawCode(error);
   if (code === "42P01" || code === "PGRST205" || code === "42703") return true;
   if (
-    /whatsapp_connections|whatsapp_conversations|whatsapp_messages|is_active/i.test(
+    /whatsapp_connections|whatsapp_conversations|whatsapp_messages|is_active|media_path|media_mime|payment_proof_path|shalom_agency|\bcity\b/i.test(
       raw,
     )
   ) {
