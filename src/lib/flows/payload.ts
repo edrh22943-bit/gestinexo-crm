@@ -1,4 +1,9 @@
 import { isMediaKind, type MediaKind } from "@/lib/flows/media";
+import {
+  firstStepMediaFields,
+  normalizeStepMediaItems,
+  type StepMediaWrite,
+} from "@/lib/flows/step-media";
 import { assertTenantScope, type TenantScope } from "@/lib/tenant/scope";
 
 export type FlowWriteInput = {
@@ -22,6 +27,11 @@ export type StepWriteInput = {
   mediaKind?: string | null;
   mediaPath?: string | null;
   mediaMime?: string | null;
+  mediaItems?: Array<{
+    kind?: string | null;
+    path?: string | null;
+    mime?: string | null;
+  }>;
 };
 
 export type StepInsertPayload = {
@@ -98,6 +108,7 @@ function resolveStepContent(input: StepWriteInput):
       media_kind: MediaKind | null;
       media_path: string | null;
       media_mime: string | null;
+      media_items: StepMediaWrite[];
     }
   | { ok: false; error: string } {
   const body = normalizeStepBody(input.bodyText);
@@ -105,23 +116,31 @@ function resolveStepContent(input: StepWriteInput):
     return { ok: false, error: "El texto del paso es demasiado largo" };
   }
 
-  const mediaPath = (input.mediaPath ?? "").trim() || null;
-  const mediaMime = (input.mediaMime ?? "").trim() || null;
-  const kindRaw = (input.mediaKind ?? "").trim() || null;
+  let mediaItems: StepMediaWrite[] = [];
+  if (input.mediaItems && input.mediaItems.length > 0) {
+    const normalized = normalizeStepMediaItems(input.mediaItems);
+    if (!normalized.ok) return normalized;
+    mediaItems = normalized.items;
+  } else {
+    const mediaPath = (input.mediaPath ?? "").trim() || null;
+    const mediaMime = (input.mediaMime ?? "").trim() || null;
+    const kindRaw = (input.mediaKind ?? "").trim() || null;
 
-  if (!mediaPath && (kindRaw || mediaMime)) {
-    return { ok: false, error: "Falta el archivo del paso" };
-  }
-
-  let mediaKind: MediaKind | null = null;
-  if (mediaPath) {
-    if (!isMediaKind(kindRaw)) {
-      return { ok: false, error: "El archivo debe ser una imagen o un video" };
+    if (!mediaPath && (kindRaw || mediaMime)) {
+      return { ok: false, error: "Falta el archivo del paso" };
     }
-    mediaKind = kindRaw;
+
+    if (mediaPath) {
+      if (!isMediaKind(kindRaw)) {
+        return { ok: false, error: "El archivo debe ser una imagen o un video" };
+      }
+      mediaItems = [{ kind: kindRaw, path: mediaPath, mime: mediaMime }];
+    }
   }
 
-  if (!body && !mediaPath) {
+  const first = firstStepMediaFields(mediaItems);
+
+  if (!body && mediaItems.length === 0) {
     return {
       ok: false,
       error: "Cada paso necesita texto, una imagen o un video",
@@ -131,9 +150,10 @@ function resolveStepContent(input: StepWriteInput):
   return {
     ok: true,
     body_text: body,
-    media_kind: mediaKind,
-    media_path: mediaPath,
-    media_mime: mediaPath ? mediaMime : null,
+    media_kind: first.mediaKind,
+    media_path: first.mediaPath,
+    media_mime: first.mediaMime,
+    media_items: mediaItems,
   };
 }
 

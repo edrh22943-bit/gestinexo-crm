@@ -4,9 +4,9 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   experimental: {
-    proxyClientMaxBodySize: "20mb",
+    proxyClientMaxBodySize: "64mb",
     serverActions: {
-      bodySizeLimit: "20mb",
+      bodySizeLimit: "64mb",
     },
   },
   partialPrefetching: true,

@@ -88,6 +88,24 @@ describe("multi-tenant isolation: Negocio A ↛ Negocio B", () => {
       position: 0,
       body_text: "Mensaje B",
     });
+    store.seedFlowStepMediaAsAdmin({
+      id: "media_b1",
+      organization_id: ORG_B,
+      business_id: BIZ_B,
+      flow_id: "flow_b",
+      step_id: "step_b",
+      position: 0,
+      media_path: "org_b/biz_b/flow_b/step_b/foto1.jpg",
+    });
+    store.seedFlowStepMediaAsAdmin({
+      id: "media_b2",
+      organization_id: ORG_B,
+      business_id: BIZ_B,
+      flow_id: "flow_b",
+      step_id: "step_b",
+      position: 1,
+      media_path: "org_b/biz_b/flow_b/step_b/foto2.jpg",
+    });
     store.seedConversationAsAdmin({
       id: "conv_a",
       organization_id: ORG_A,
@@ -239,6 +257,26 @@ describe("multi-tenant isolation: Negocio A ↛ Negocio B", () => {
     expect(store.listFlowSteps(USER_B, "flow_b")).toHaveLength(1);
   });
 
+  it("user A cannot read or insert step media of business B", () => {
+    const store = seedStore();
+    expect(store.listFlowStepMedia(USER_A, "step_b")).toEqual([]);
+    expect(store.listFlowStepMedia(USER_B, "step_b").map((row) => row.id)).toEqual(
+      ["media_b1", "media_b2"],
+    );
+    expect(
+      store.insertFlowStepMedia(USER_A, {
+        id: "media_intrusion",
+        organization_id: ORG_B,
+        business_id: BIZ_B,
+        flow_id: "flow_b",
+        step_id: "step_b",
+        position: 2,
+        media_path: "org_b/biz_b/flow_b/step_b/hack.jpg",
+      }),
+    ).toEqual({ ok: false, reason: "rls_denied" });
+    expect(store.listFlowStepMedia(USER_B, "step_b")).toHaveLength(2);
+  });
+
   it("user A cannot read or insert WhatsApp conversations of business B", () => {
     const store = seedStore();
     expect(store.listConversations(USER_A).map((row) => row.id)).toEqual([
@@ -324,6 +362,10 @@ describe("SQL migration RLS coverage", () => {
     migrationsDir,
     "20261230010000_business_payment_accounts.sql",
   );
+  const stepMediaPath = path.join(
+    migrationsDir,
+    "20261230020000_message_flow_step_media.sql",
+  );
   const sql = readFileSync(phase1Path, "utf8");
   const bootstrapSql = readFileSync(bootstrapPath, "utf8");
   const yapeSql = readFileSync(yapePath, "utf8");
@@ -332,6 +374,7 @@ describe("SQL migration RLS coverage", () => {
   const messageFlowsSql = readFileSync(messageFlowsPath, "utf8");
   const whatsappSql = readFileSync(whatsappPath, "utf8");
   const paymentAccountsSql = readFileSync(paymentAccountsPath, "utf8");
+  const stepMediaSql = readFileSync(stepMediaPath, "utf8");
 
   const businessTables = [
     "contacts",
@@ -580,5 +623,29 @@ describe("SQL migration RLS coverage", () => {
     expect(paymentAccountsSql).toMatch(/is_business_member/i);
     expect(paymentAccountsSql).not.toMatch(/insert into public\.business_payment_accounts/i);
     expect(paymentAccountsSql).not.toMatch(/\b9\d{8}\b/);
+  });
+
+  it("step media migration stores several files per step with RLS", () => {
+    expect(stepMediaSql).toMatch(
+      /create table if not exists public\.message_flow_step_media/i,
+    );
+    expect(stepMediaSql).toMatch(/organization_id uuid not null/i);
+    expect(stepMediaSql).toMatch(/business_id uuid not null/i);
+    expect(stepMediaSql).toMatch(/step_id uuid not null/i);
+    expect(stepMediaSql).toMatch(/position integer not null/i);
+    expect(stepMediaSql).toMatch(/media_path text not null/i);
+    expect(stepMediaSql).toMatch(
+      /unique \(step_id, position\)/i,
+    );
+    expect(stepMediaSql).toMatch(
+      /alter table public\.message_flow_step_media enable row level security/i,
+    );
+    expect(stepMediaSql).toMatch(/message_flow_step_media_select_member/i);
+    expect(stepMediaSql).toMatch(/message_flow_step_media_insert_member/i);
+    expect(stepMediaSql).toMatch(/is_business_member/i);
+    expect(stepMediaSql).toMatch(
+      /insert into public\.message_flow_step_media/i,
+    );
+    expect(stepMediaSql).toMatch(/from public\.message_flow_steps s/i);
   });
 });

@@ -3,6 +3,8 @@ import "server-only";
 import type { WhatsAppMessageStatus } from "@/types/database";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { MESSAGE_FLOW_MEDIA_BUCKET } from "@/lib/flows/media";
+import { isMissingFlowsSchemaError } from "@/lib/flows/schema";
+import { orderTrustMediaForSend } from "@/lib/flows/trust-media-order";
 import { coerceLeadAmount } from "@/lib/leads/amount";
 import { isMissingWhatsAppSchemaError } from "./schema";
 import {
@@ -368,24 +370,32 @@ export function createSupabaseWhatsAppStore(
     async loadTrustMedia(tenant) {
       const loaded = await loadFlowSteps(db(), tenant, false);
       if (!loaded) return [];
+      const mediaByStep = await loadFlowStepMediaRows(db(), tenant, loaded.flowId);
+      const ordered = orderTrustMediaForSend(
+        loaded.steps.map((step) => ({
+          id: step.id,
+          position: step.position,
+          bodyText: step.body_text,
+          mediaKind: step.media_kind,
+          mediaPath: step.media_path,
+          mediaMime: step.media_mime,
+          files: mediaByStep.get(step.id) ?? [],
+        })),
+      );
       const files: TrustMediaFile[] = [];
-      for (const step of loaded.steps) {
-        if (!step.media_path || !step.media_kind) continue;
-        if (step.media_kind !== "image" && step.media_kind !== "video") continue;
+      for (const item of ordered) {
         const { data, error } = await db()
           .storage.from(MESSAGE_FLOW_MEDIA_BUCKET)
-          .download(step.media_path);
+          .download(item.path);
         if (error || !data) continue;
         const buffer = new Uint8Array(await data.arrayBuffer());
-        const filename = step.media_path.split("/").pop() ?? "archivo";
         files.push({
-          kind: step.media_kind,
-          mime: step.media_mime ?? (step.media_kind === "image" ? "image/jpeg" : "video/mp4"),
-          filename,
-          caption: step.body_text,
+          kind: item.kind,
+          mime: item.mime,
+          filename: item.filename,
+          caption: item.caption,
           bytes: buffer,
         });
-        if (files.length >= 6) break;
       }
       return files;
     },
@@ -467,12 +477,70 @@ export function createSupabaseWhatsAppStore(
 }
 
 type FlowStepRow = {
+  id: string;
   position: number;
   body_text: string | null;
   media_kind: string | null;
   media_path: string | null;
   media_mime: string | null;
 };
+
+type FlowStepMediaRow = {
+  step_id: string;
+  position: number;
+  media_kind: string;
+  media_path: string;
+  media_mime: string | null;
+};
+
+async function loadFlowStepMediaRows(
+  client: AdminClient,
+  tenant: WhatsAppTenant,
+  flowId: string,
+): Promise<
+  Map<
+    string,
+    Array<{
+      position: number;
+      kind: string;
+      path: string;
+      mime: string | null;
+    }>
+  >
+> {
+  const { data, error } = await client
+    .from("message_flow_step_media")
+    .select("step_id, position, media_kind, media_path, media_mime")
+    .eq("organization_id", tenant.organizationId)
+    .eq("business_id", tenant.businessId)
+    .eq("flow_id", flowId)
+    .order("position", { ascending: true });
+
+  const byStep = new Map<
+    string,
+    Array<{
+      position: number;
+      kind: string;
+      path: string;
+      mime: string | null;
+    }>
+  >();
+  if (error) {
+    if (isMissingFlowsSchemaError(error)) return byStep;
+    return byStep;
+  }
+  for (const row of (data ?? []) as FlowStepMediaRow[]) {
+    const list = byStep.get(row.step_id) ?? [];
+    list.push({
+      position: row.position,
+      kind: row.media_kind,
+      path: row.media_path,
+      mime: row.media_mime,
+    });
+    byStep.set(row.step_id, list);
+  }
+  return byStep;
+}
 
 async function loadPaymentAccounts(
   client: AdminClient,
@@ -529,7 +597,7 @@ async function loadFlowSteps(
 
   const { data: steps, error: stepsError } = await client
     .from("message_flow_steps")
-    .select("position, body_text, media_kind, media_path, media_mime")
+    .select("id, position, body_text, media_kind, media_path, media_mime")
     .eq("organization_id", tenant.organizationId)
     .eq("business_id", tenant.businessId)
     .eq("flow_id", flowId)

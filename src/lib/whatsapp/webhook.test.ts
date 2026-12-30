@@ -234,6 +234,69 @@ describe("WhatsApp webhook POST", () => {
     expect(sendText).toHaveBeenCalledTimes(2);
   });
 
+  it("si piden fotos, envía todos los archivos del flujo en el orden cargado", async () => {
+    const store = new MemoryWhatsAppStore();
+    store.boundPhoneNumberId = FIXTURE_PHONE_NUMBER_ID;
+    store.trustMedia = [
+      {
+        kind: "image",
+        mime: "image/jpeg",
+        filename: "uno.jpg",
+        caption: "Fotos del kit",
+        bytes: new Uint8Array([1]),
+      },
+      {
+        kind: "image",
+        mime: "image/jpeg",
+        filename: "dos.jpg",
+        caption: null,
+        bytes: new Uint8Array([2]),
+      },
+      {
+        kind: "video",
+        mime: "video/mp4",
+        filename: "tres.mp4",
+        caption: null,
+        bytes: new Uint8Array([3]),
+      },
+    ];
+    const sendText = vi.fn(async () => ({
+      ok: true as const,
+      providerMessageId: "wamid.TEXT",
+    }));
+    const sendMedia = vi.fn(async (input: { filename: string }) => ({
+      ok: true as const,
+      providerMessageId: `wamid.${input.filename}`,
+    }));
+
+    const payload = structuredClone(inboundTextWebhookFixture);
+    payload.entry[0]!.changes[0]!.value.messages[0]!.id =
+      "wamid.FIXTURE_INBOUND_FOTOS";
+    payload.entry[0]!.changes[0]!.value.messages[0]!.text.body =
+      "¿Me mandas fotos?";
+
+    const result = await handleWhatsAppWebhookPost({
+      ...signedPost(payload),
+      env: configuredEnv,
+      store,
+      sendText,
+      sendMedia,
+    });
+
+    expect(result.status).toBe(200);
+    expect(sendMedia).toHaveBeenCalledTimes(3);
+    expect(sendMedia.mock.calls.map((call) => call[0]?.filename)).toEqual([
+      "uno.jpg",
+      "dos.jpg",
+      "tres.mp4",
+    ]);
+    expect(
+      store.messages
+        .filter((row) => row.direction === "outbound" && row.messageType !== "text")
+        .map((row) => row.providerMessageId),
+    ).toEqual(["wamid.uno.jpg", "wamid.dos.jpg", "wamid.tres.mp4"]);
+  });
+
   it("updates outbound status from a delivery webhook", async () => {
     const store = new MemoryWhatsAppStore();
     store.messages.push({

@@ -72,6 +72,35 @@ describe("buildStepInsert", () => {
     expect(result.ok).toBe(true);
   });
 
+  it("acepta varios archivos y deja el primero en las columnas del paso", () => {
+    const result = buildStepInsert(scopeA, {
+      flowId: "flow_1",
+      bodyText: "Fotos del kit",
+      mediaItems: [
+        {
+          kind: "image",
+          path: "org/biz/flow/step/foto1.jpg",
+          mime: "image/jpeg",
+        },
+        {
+          kind: "video",
+          path: "org/biz/flow/step/clip.mp4",
+          mime: "video/mp4",
+        },
+        {
+          kind: "image",
+          path: "org/biz/flow/step/foto2.jpg",
+          mime: "image/jpeg",
+        },
+      ],
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.payload.media_kind).toBe("image");
+    expect(result.payload.media_path).toBe("org/biz/flow/step/foto1.jpg");
+    expect(result.payload.body_text).toBe("Fotos del kit");
+  });
+
   it("rechaza paso vacío", () => {
     const result = buildStepInsert(scopeA, { flowId: "flow_1" });
     expect(result.ok).toBe(false);

@@ -64,6 +64,7 @@ export default async function FlowUsePage({
     (steps ?? []) as MessageFlowStepRow[],
     filter.organization_id,
     filter.business_id,
+    id,
   );
 
   let leadTitle: string | null = null;

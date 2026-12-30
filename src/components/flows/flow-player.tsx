@@ -65,7 +65,7 @@ export function FlowPlayer({
           </p>
         ) : (
           <p className="mt-2 text-sm text-gx-muted">
-            Recorre los pasos, copia el texto y adjunta la imagen o el video en
+            Recorre los pasos, copia el texto y adjunta las imágenes o videos en
             WhatsApp. El CRM todavía no envía mensajes.
           </p>
         )}
@@ -93,27 +93,47 @@ export function FlowPlayer({
             </p>
           )}
 
-          <div className="mt-4">
-            <StepMediaPreview
-              kind={step.mediaKind}
-              url={step.mediaUrl}
-              mime={step.mediaMime}
-            />
+          <div className="mt-4 grid gap-4">
+            {(step.media?.length
+              ? step.media
+              : step.mediaKind
+                ? [
+                    {
+                      id: step.id,
+                      kind: step.mediaKind,
+                      url: step.mediaUrl,
+                      mime: step.mediaMime,
+                    },
+                  ]
+                : []
+            ).map((item, mediaIndex, list) => (
+              <div key={item.id} className="grid gap-2">
+                {list.length > 1 ? (
+                  <p className="text-xs font-medium text-gx-muted">
+                    Archivo {mediaIndex + 1} de {list.length}
+                  </p>
+                ) : null}
+                <StepMediaPreview
+                  kind={item.kind}
+                  url={item.url}
+                  mime={item.mime}
+                />
+                {item.url ? (
+                  <p>
+                    <a
+                      href={item.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-sm font-medium text-gx-brand-deep hover:underline"
+                    >
+                      Abrir o descargar{" "}
+                      {item.kind === "video" ? "el video" : "la imagen"}
+                    </a>
+                  </p>
+                ) : null}
+              </div>
+            ))}
           </div>
-
-          {step.mediaUrl ? (
-            <p className="mt-3">
-              <a
-                href={step.mediaUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="text-sm font-medium text-gx-brand-deep hover:underline"
-              >
-                Abrir o descargar{" "}
-                {step.mediaKind === "video" ? "el video" : "la imagen"}
-              </a>
-            </p>
-          ) : null}
 
           <div className="mt-5 flex flex-wrap items-center gap-2">
             <CopyMessageButton text={step.bodyText} />

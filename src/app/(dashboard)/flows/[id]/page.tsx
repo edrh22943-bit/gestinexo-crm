@@ -72,6 +72,7 @@ export default async function FlowDetailPage({
     (steps ?? []) as MessageFlowStepRow[],
     filter.organization_id,
     filter.business_id,
+    id,
   );
 
   return <FlowEditor flow={flow} steps={views} />;

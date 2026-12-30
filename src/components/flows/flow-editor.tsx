@@ -18,6 +18,12 @@ import { StepMediaPreview } from "./step-media-preview";
 
 const initial: FlowActionState = {};
 
+const FILE_ACCEPT =
+  "image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime";
+
+const FILE_INPUT_CLASS =
+  "text-sm text-gx-ink file:mr-3 file:rounded-lg file:border-0 file:bg-gx-brand-soft file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-gx-ink";
+
 function StepCard({
   flowId,
   step,
@@ -41,6 +47,18 @@ function StepCard({
     moveStepAction,
     initial,
   );
+  const media = step.media?.length
+    ? step.media
+    : step.mediaKind
+      ? [
+          {
+            id: `legacy:${step.id}`,
+            kind: step.mediaKind,
+            url: step.mediaUrl,
+            mime: step.mediaMime,
+          },
+        ]
+      : [];
 
   return (
     <article className="gx-panel p-4 sm:p-5">
@@ -91,31 +109,47 @@ function StepCard({
           />
         </label>
 
-        <StepMediaPreview
-          kind={step.mediaKind}
-          url={step.mediaUrl}
-          mime={step.mediaMime}
-        />
-
-        {step.mediaKind ? (
-          <label className="flex items-center gap-2 text-sm text-gx-ink">
-            <input type="checkbox" name="removeMedia" value="1" />
-            Quitar {step.mediaKind === "video" ? "el video" : "la imagen"} actual
-          </label>
+        {media.length > 0 ? (
+          <div className="grid gap-3">
+            {media.map((item, mediaIndex) => (
+              <div key={item.id} className="grid gap-2">
+                <p className="text-xs font-medium text-gx-muted">
+                  Archivo {mediaIndex + 1} de {media.length}
+                </p>
+                <StepMediaPreview
+                  kind={item.kind}
+                  url={item.url}
+                  mime={item.mime}
+                />
+                <label className="flex items-center gap-2 text-sm text-gx-ink">
+                  <input
+                    type="checkbox"
+                    name="removeMediaId"
+                    value={item.id}
+                  />
+                  Quitar {item.kind === "video" ? "este video" : "esta imagen"}
+                </label>
+              </div>
+            ))}
+          </div>
         ) : null}
 
         <label className="flex flex-col gap-1.5 text-sm">
           <span className="font-medium text-gx-ink">
-            {step.mediaKind ? "Reemplazar archivo" : "Imagen o video (opcional)"}
+            {media.length > 0
+              ? "Agregar imágenes o videos"
+              : "Imágenes o videos (opcional)"}
           </span>
           <input
             type="file"
             name="media"
-            accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
-            className="text-sm text-gx-ink file:mr-3 file:rounded-lg file:border-0 file:bg-gx-brand-soft file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-gx-ink"
+            multiple
+            accept={FILE_ACCEPT}
+            className={FILE_INPUT_CLASS}
           />
           <span className="text-xs text-gx-muted">
-            Imagen hasta 5 MB. Video hasta 16 MB.
+            Puedes elegir varios a la vez. Cada imagen hasta 5 MB. Cada video
+            hasta 16 MB. WhatsApp envía JPG, PNG y MP4.
           </span>
         </label>
 
@@ -342,8 +376,8 @@ export function FlowEditor({
           Agregar paso
         </h2>
         <p className="mt-1 text-sm text-gx-muted">
-          Cada paso lleva texto, una imagen, un video, o texto junto con el
-          archivo.
+          Cada paso lleva texto, una o varias imágenes o videos, o texto junto
+          con los archivos.
         </p>
         <form action={createAction} className="mt-4 grid gap-3">
           <input type="hidden" name="flowId" value={flow.id} />
@@ -358,13 +392,18 @@ export function FlowEditor({
             />
           </label>
           <label className="flex flex-col gap-1.5 text-sm">
-            <span className="font-medium text-gx-ink">Imagen o video</span>
+            <span className="font-medium text-gx-ink">Imágenes o videos</span>
             <input
               type="file"
               name="media"
-              accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
-              className="text-sm text-gx-ink file:mr-3 file:rounded-lg file:border-0 file:bg-gx-brand-soft file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-gx-ink"
+              multiple
+              accept={FILE_ACCEPT}
+              className={FILE_INPUT_CLASS}
             />
+            <span className="text-xs text-gx-muted">
+              Puedes elegir varios a la vez. Cada imagen hasta 5 MB. Cada video
+              hasta 16 MB.
+            </span>
           </label>
           {createState.error ? (
             <p className="text-sm text-gx-danger" role="alert">

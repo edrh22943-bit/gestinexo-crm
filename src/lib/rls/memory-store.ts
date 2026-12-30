@@ -36,6 +36,16 @@ export type MessageFlowStepRecord = {
   body_text: string | null;
 };
 
+export type MessageFlowStepMediaRecord = {
+  id: string;
+  organization_id: string;
+  business_id: string;
+  flow_id: string;
+  step_id: string;
+  position: number;
+  media_path: string;
+};
+
 export type WhatsAppConversationRecord = {
   id: string;
   organization_id: string;
@@ -70,6 +80,7 @@ export class TenantMemoryStore {
   private leads = new Map<string, LeadRecord>();
   private flows = new Map<string, MessageFlowRecord>();
   private flowSteps = new Map<string, MessageFlowStepRecord>();
+  private flowStepMedia = new Map<string, MessageFlowStepMediaRecord>();
   private conversations = new Map<string, WhatsAppConversationRecord>();
   private whatsappMessages = new Map<string, WhatsAppMessageRecord>();
   private paymentAccounts = new Map<string, PaymentAccountRecord>();
@@ -230,6 +241,9 @@ export class TenantMemoryStore {
     for (const [stepId, step] of this.flowSteps) {
       if (step.flow_id === id) this.flowSteps.delete(stepId);
     }
+    for (const [mediaId, media] of this.flowStepMedia) {
+      if (media.flow_id === id) this.flowStepMedia.delete(mediaId);
+    }
     return { ok: true };
   }
 
@@ -308,6 +322,32 @@ export class TenantMemoryStore {
     return { ok: true, row };
   }
 
+  listFlowStepMedia(
+    authUserId: string,
+    stepId: string,
+  ): MessageFlowStepMediaRecord[] {
+    return [...this.flowStepMedia.values()]
+      .filter(
+        (row) =>
+          row.step_id === stepId &&
+          canAccessBusinessRow(this.memberships, authUserId, row),
+      )
+      .sort((a, b) => a.position - b.position);
+  }
+
+  insertFlowStepMedia(
+    authUserId: string,
+    row: MessageFlowStepMediaRecord,
+  ):
+    | { ok: true; row: MessageFlowStepMediaRecord }
+    | { ok: false; reason: "rls_denied" } {
+    if (!canAccessBusinessRow(this.memberships, authUserId, row)) {
+      return { ok: false, reason: "rls_denied" };
+    }
+    this.flowStepMedia.set(row.id, row);
+    return { ok: true, row };
+  }
+
   listPaymentAccounts(authUserId: string): PaymentAccountRecord[] {
     return [...this.paymentAccounts.values()].filter((row) =>
       canAccessBusinessRow(this.memberships, authUserId, row),
@@ -342,6 +382,10 @@ export class TenantMemoryStore {
 
   seedFlowStepAsAdmin(row: MessageFlowStepRecord): void {
     this.flowSteps.set(row.id, row);
+  }
+
+  seedFlowStepMediaAsAdmin(row: MessageFlowStepMediaRecord): void {
+    this.flowStepMedia.set(row.id, row);
   }
 
   seedConversationAsAdmin(row: WhatsAppConversationRecord): void {
