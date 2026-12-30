@@ -503,4 +503,63 @@ describe("WhatsApp webhook POST", () => {
     expect(reply?.body).toMatch(/Lo reviso/i);
     expect(reply?.body).not.toMatch(/adelanto ok|pago confirmado/i);
   });
+
+  it("arma el registro en LUSOFI cuando ya están los datos y el medio de pago", async () => {
+    const store = new MemoryWhatsAppStore();
+    store.boundPhoneNumberId = FIXTURE_PHONE_NUMBER_ID;
+    const sendText = vi.fn(async (input: { to: string; body: string }) => {
+      void input;
+      return {
+        ok: true as const,
+        providerMessageId: "wamid.LUSOFI",
+      };
+    });
+    const registerSale = vi.fn(
+      async (input: {
+        clientSaleId: string;
+        facts: { name: string; city: string };
+        inboundText: string | null;
+      }) => {
+        void input;
+        return {
+          ok: true as const,
+          status: "PENDING_PAYMENT",
+          idempotent: false,
+        };
+      },
+    );
+
+    const steps = [
+      ["wamid.LUSOFI_CITY", "Arequipa"],
+      ["wamid.LUSOFI_DATA", "Me llamo Ana Maria Perez Lopez. Mi DNI es 45678912. Agencia Shalom Cayma"],
+      ["wamid.LUSOFI_PAY", "Yape"],
+    ] as const;
+    for (const [id, body] of steps) {
+      const payload = structuredClone(inboundTextWebhookFixture);
+      payload.entry[0]!.changes[0]!.value.messages[0]!.id = id;
+      payload.entry[0]!.changes[0]!.value.messages[0]!.text.body = body;
+      await handleWhatsAppWebhookPost({
+        ...signedPost(payload),
+        env: configuredEnv,
+        store,
+        sendText,
+        registerSale,
+      });
+    }
+
+    expect(registerSale).toHaveBeenCalled();
+    const last = registerSale.mock.calls.at(-1)?.[0];
+    expect(last?.facts.name).toBe("Ana Maria Perez Lopez");
+    expect(last?.facts.city).toBe("Arequipa");
+    expect(last?.inboundText).toBe("Yape");
+    expect(store.leads[0]?.paymentStatus).toBe("pendiente_adelanto");
+    expect(store.shalomJobs).toHaveLength(0);
+    expect(
+      store.messages.some(
+        (row) =>
+          row.messageType === "internal" &&
+          (row.bodyText ?? "").includes("pendiente de pago"),
+      ),
+    ).toBe(true);
+  });
 });

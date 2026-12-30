@@ -11,6 +11,12 @@ import {
   collectSaleCaptureFacts,
   decideSalesReply,
 } from "./sales-reply";
+import {
+  lusofiInternalNote,
+  registerSaleInLusofi,
+  type LusofiRegisterResult,
+} from "@/lib/lusofi/register";
+import type { SaleCaptureFacts, SalesTurn } from "./sales-reply";
 import { verifyHubSignature256 } from "./signature";
 import type { TrustMediaFile, WhatsAppWebhookStore } from "./store";
 import {
@@ -124,6 +130,12 @@ export async function handleWhatsAppWebhookPost(input: {
   sendText: SendTextFn;
   sendMedia?: SendMediaFn;
   downloadMedia?: DownloadMediaFn;
+  registerSale?: (input: {
+    clientSaleId: string;
+    facts: SaleCaptureFacts;
+    inboundText: string | null;
+    history: SalesTurn[];
+  }) => Promise<LusofiRegisterResult>;
 }): Promise<{ status: number; body: string }> {
   const signatureOk = verifyHubSignature256({
     rawBody: input.rawBody,
@@ -233,13 +245,22 @@ export async function handleWhatsAppWebhookPost(input: {
       paymentAccounts: sales.paymentAccounts,
     };
     const captureFacts = collectSaleCaptureFacts(replyInput);
+    let lusofiNote: string | null = null;
     try {
       if (captureFacts && inbound.conversation.contactId) {
-        await input.store.saveSaleCapture({
+        const saved = await input.store.saveSaleCapture({
           tenant,
           contactId: inbound.conversation.contactId,
           facts: captureFacts,
         });
+        const register = input.registerSale ?? registerSaleInLusofi;
+        const registered = await register({
+          clientSaleId: saved.leadId ?? inbound.conversation.contactId,
+          facts: captureFacts,
+          inboundText: message.bodyText,
+          history,
+        });
+        lusofiNote = lusofiInternalNote(registered);
       }
       if (savedMediaPath || captureFacts) {
         await input.store.attachPaymentProof({
@@ -308,6 +329,18 @@ export async function handleWhatsAppWebhookPost(input: {
         tenant,
         conversation: inbound.conversation,
         bodyText: decision.internalNote,
+        providerMessageId: null,
+        status: "sent",
+        errorMessage: null,
+        messageType: "internal",
+      });
+    }
+
+    if (lusofiNote) {
+      await input.store.insertOutboundMessage({
+        tenant,
+        conversation: inbound.conversation,
+        bodyText: lusofiNote,
         providerMessageId: null,
         status: "sent",
         errorMessage: null,
